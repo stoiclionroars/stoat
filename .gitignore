@@ -1,0 +1,23 @@
+# Haskell / cabal
+dist-newstyle/
+.ghc.environment.*
+
+# VS Code
+.vscode/
+
+# JetBrains (IntelliJ IDEA)
+.idea/
+*.iml
+
+# Vim
+*.swp
+*.swo
+*~
+Session.vim
+
+# Emacs
+\#*\#
+.\#*
+
+# nano
+*.save

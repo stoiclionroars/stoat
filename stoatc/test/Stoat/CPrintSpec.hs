@@ -1,0 +1,48 @@
+-- | Specs for "Stoat.CPrint": C AST to C text.
+module Stoat.CPrintSpec
+  ( spec
+  ) where
+
+import Test.Hspec (Spec, it, shouldBe)
+
+import Stoat.CAST (CExpression (..), CFile (..), CStatement (..))
+import Stoat.CPrint (printCFile)
+
+-- | All CPrint tests.
+spec :: Spec
+spec = do
+  it "prints hello world as the exact C text" $
+    printCFile "hello_world.stoat" helloFile `shouldBe` unlines
+      [ "#include <stdio.h>"
+      , "#include <stdlib.h>"
+      , ""
+      , "int main(void) {"
+      , "#line 1 \"hello_world.stoat\""
+      , "    printf(\"Hello, World!\" \"\\n\");"
+      , "    return EXIT_SUCCESS;"
+      , "}"
+      ]
+
+  it "prints a string literal with no pieces as \"\"" $
+    statementLines "a.stoat" (Call "f" [StringLiteral []])
+      `shouldBe` ["#line 1 \"a.stoat\"", "    f(\"\");"]
+
+  it "escapes double quotes and backslashes of the file name in #line" $
+    statementLines "a\"b\\c.stoat" (Call "f" [])
+      `shouldBe` ["#line 1 \"a\\\"b\\\\c.stoat\"", "    f();"]
+
+  it "separates call arguments with a comma and a space" $
+    statementLines "a.stoat" (Call "f" [StringLiteral ["a"], StringLiteral ["b"]])
+      `shouldBe` ["#line 1 \"a.stoat\"", "    f(\"a\", \"b\");"]
+  where
+    helloFile = CFile
+      { includes = ["stdio.h", "stdlib.h"]
+      , mainBody = [CStatement 1 (Call "printf" [StringLiteral ["Hello, World!", "\\n"]])]
+      }
+
+-- | The two printed lines (#line and the statement) of a file with no
+-- includes and one statement on line 1. Lines 0-1 are the blank line and
+-- "int main(void) {", so the statement's lines are 2 and 3.
+statementLines :: FilePath -> CExpression -> [String]
+statementLines sourceFile expression =
+  take 2 (drop 2 (lines (printCFile sourceFile (CFile [] [CStatement 1 expression]))))

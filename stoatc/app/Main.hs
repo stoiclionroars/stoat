@@ -1,5 +1,5 @@
 -- | The stoatc driver, the impure shell around the pure phases (E3c): reads
--- a @.stoat@ file, compiles it to C with 'compileSource' and calls gcc.
+-- a @.stoat@ file, compiles it to C with 'compileSource' (Stoat.Compile) and calls gcc.
 --
 -- > stoatc dir/hello.stoat
 --
@@ -18,11 +18,8 @@ import System.IO (hPutStrLn, readFile', stderr)
 import System.IO.Error (ioeGetErrorString)
 import System.Process (rawSystem)
 
-import Stoat.CodeGen (genProgram)
-import Stoat.CPrint (printCFile)
-import Stoat.Diagnostic (Diagnostic, renderDiagnostic)
-import Stoat.Lexer (lexStoat)
-import Stoat.Parser (parseProgram)
+import Stoat.Compile (compileSource)
+import Stoat.Diagnostic (renderDiagnostic)
 
 -- | Entry point: @stoatc <file>.stoat@, run from the project root. Any other
 -- command line prints the usage line to stderr and exits with code 1.
@@ -53,16 +50,6 @@ compileFile sourceFile = do
   where
     cFile      = replaceExtension sourceFile "c"
     binaryFile = dropExtension sourceFile
-
--- | The whole pure pipeline, without IO: lexer, parser, code generator, C
--- printer. Returns the C text, or the first diagnostic of the lexer or the
--- parser (v0 stops at the first error). @sourceFile@ is only written into
--- the @#line@ directives. Golden tests (P8) will call this directly.
-compileSource :: FilePath -> String -> Either Diagnostic String
-compileSource sourceFile source = do
-  tokens  <- lexStoat source
-  program <- parseProgram tokens
-  pure (printCFile sourceFile (genProgram program))
 
 -- | Reads the whole source file at once (strict, so every read error happens
 -- here). Stops with "cannot read" if the file is missing or unreadable.

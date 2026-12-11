@@ -1,0 +1,1 @@
+parse_error.stoat:2:11: error[E0005]: expected end of line after the statement, found a string

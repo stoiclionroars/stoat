@@ -5,6 +5,7 @@ module Stoat.Diagnostic
   , Span (..)
   , Diagnostic (..)
   , renderDiagnostic
+  , ice
   ) where
 
 -- | A point in a @.stoat@ source file, as shown to the user.
@@ -44,3 +45,8 @@ renderDiagnostic file diagnostic =
     ++ ": error[" ++ diagnostic.code ++ "]: " ++ diagnostic.message
   where
     position = diagnostic.span.start
+
+-- | Stops the compiler on a state that should be impossible: a bug in
+-- stoatc, not in the user's program. The one sanctioned use of 'error'.
+ice :: String -> a
+ice details = error ("internal compiler error: " ++ details ++ " (please report)")

@@ -12,6 +12,6 @@ executable stoatc
     import:           warnings
     main-is:          Main.hs
     hs-source-dirs:   app src
-    other-modules:    Stoat.Diagnostic, Stoat.Lexer, Stoat.Syntax, Stoat.Parser, Stoat.CAST
+    other-modules:    Stoat.Diagnostic, Stoat.Lexer, Stoat.Syntax, Stoat.Parser, Stoat.CAST, Stoat.CodeGen
     build-depends:    base
     default-language: GHC2021

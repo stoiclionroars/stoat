@@ -6,11 +6,12 @@ build-type:         Simple
 
 common warnings
     ghc-options: -Wall -Werror=incomplete-patterns
-    default-extensions: StrictData
+    default-extensions: StrictData, OverloadedRecordDot, DuplicateRecordFields, NoFieldSelectors
 
 executable stoatc
     import:           warnings
     main-is:          Main.hs
-    hs-source-dirs:   app
-    build-depends:    base
+    hs-source-dirs:   app src
+    other-modules:    Stoat.Diagnostic, Stoat.Lexer, Stoat.Syntax, Stoat.Parser, Stoat.CAST, Stoat.CodeGen, Stoat.CPrint
+    build-depends:    base, process, filepath
     default-language: GHC2021

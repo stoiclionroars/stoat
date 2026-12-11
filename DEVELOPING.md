@@ -5,6 +5,12 @@ Requires GHC 9.10 and cabal 3.16 (via ghcup), gcc, libgmp-dev.
 
     cabal build stoatc
 
+Documentation (HTML from the Haddock comments; exported names only):
+
+    cabal haddock --haddock-executables --haddock-output-dir=dist-newstyle/docs/public stoatc
+
+Open `dist-newstyle/docs/public/stoatc/stoatc/index.html` (fixed path, independent of GHC and stoatc versions).
+
 ## Haskell extensions
 Enabled for all modules in each `.cabal` file (`default-extensions`). Kept few; each one is explained here.
 - **StrictData**: record fields are evaluated when the value is built, not later. Avoids memory piling up

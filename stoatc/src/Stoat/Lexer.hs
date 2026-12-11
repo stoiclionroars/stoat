@@ -26,7 +26,7 @@ data Token = Token
 
 -- | Splits a whole @.stoat@ source into tokens; the list always ends with
 -- 'EndOfFile'. Stops at the first error (v0): E0001 for a character that
--- starts no token, E0002 from 'lexString'.
+-- starts no token, E0002 for an unterminated string.
 lexStoat :: String -> Either Diagnostic [Token]
 lexStoat source = lexFrom (Position { line = 1, column = 1 }) source
 

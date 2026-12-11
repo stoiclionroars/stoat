@@ -13,5 +13,5 @@ executable stoatc
     main-is:          Main.hs
     hs-source-dirs:   app src
     other-modules:    Stoat.Diagnostic, Stoat.Lexer, Stoat.Syntax, Stoat.Parser, Stoat.CAST, Stoat.CodeGen, Stoat.CPrint
-    build-depends:    base
+    build-depends:    base, process, filepath
     default-language: GHC2021

@@ -12,8 +12,9 @@ library
     import:           warnings
     hs-source-dirs:   src
     exposed-modules:  Stoat.Compile, Stoat.Diagnostic, Stoat.Lexer, Stoat.Syntax, Stoat.Parser,
-                      Stoat.CAST, Stoat.CodeGen, Stoat.CPrint, Stoat.Commands
-    build-depends:    base
+                      Stoat.CAST, Stoat.CodeGen, Stoat.CPrint, Stoat.Commands, Stoat.IntegerLiteral,
+                      Stoat.CNames, Stoat.Check
+    build-depends:    base, containers
     default-language: GHC2021
 
 executable stoatc
@@ -29,6 +30,7 @@ test-suite stoatc-test
     main-is:          Main.hs
     hs-source-dirs:   test
     other-modules:    Stoat.DiagnosticSpec, Stoat.LexerSpec, Stoat.ParserSpec, Stoat.CodeGenSpec,
-                      Stoat.CPrintSpec, Stoat.CompileSpec, Stoat.CommandsSpec
+                      Stoat.CPrintSpec, Stoat.CompileSpec, Stoat.CommandsSpec, Stoat.IntegerLiteralSpec,
+                      Stoat.CNamesSpec, Stoat.CheckSpec
     build-depends:    base, hspec ^>=2.11, stoatc
     default-language: GHC2021

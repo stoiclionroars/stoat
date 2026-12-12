@@ -6,8 +6,8 @@
 
 Stoat is a programming language that transpiles to C23.
 
-**Status:** early prototype (v0). `stoatc` compiles programs made of `#print`
-commands to C and builds them with gcc. Syntax and features will change.
+**Status:** early prototype (v0). `stoatc` compiles programs made of `let` and `#print`
+to C and builds them with gcc. Syntax and features will change.
 
 ## Try it
 
@@ -20,7 +20,11 @@ Compile and run it:
     stoatc hello.stoat      # writes hello.c and builds the program hello
     ./hello                 # prints: Hello, World!
 
-What v0 accepts: one `#print "text"` per line; each print ends its own line.
+What v0 accepts, one statement per line:
+- `let name = value`: a constant; the value is a string (`"Leone"`) or an i64 integer (`36`, `1_000`, `-5`).
+- `#print "format", name, ...`: printf with the format and zero or more names defined by an earlier let;
+  each print ends its own line. gcc checks the format: `%s` for strings, `%ld` for integers.
+
 (`#name` is a command written as a C template; `#print` is the only one in v0.)
 The text goes to C's `printf` as written: C escapes work (`\n`, `\t`, `\"`),
 and a literal `%` must be written `%%`. Errors are reported like gcc's,

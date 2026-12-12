@@ -92,6 +92,56 @@ spec = do
         , message = "expected a name after ':'"
         }
 
+  -- 01.003: let, punctuation, integer literals, minus
+  it "lexes let as the keyword Let" $
+    kindsOf "let" `shouldBe` Right [Let, EndOfFile]
+
+  it "keeps a word that starts with let as an identifier" $
+    kindsOf "letter" `shouldBe` Right [Identifier "letter", EndOfFile]
+
+  it "lexes = and , as Equals and Comma" $
+    kindsOf "= ," `shouldBe` Right [Equals, Comma, EndOfFile]
+
+  it "lexes 36 into an integer token spanning its two digits" $
+    lexStoat "36"
+      `shouldBe` Right
+        [ Token (IntegerLiteral 36) (Span (Position 1 1) (Position 1 3))
+        , Token EndOfFile (Span (Position 1 3) (Position 1 3))
+        ]
+
+  it "spans the whole literal text, separators and suffix included" $
+    lexStoat "1_000i64"
+      `shouldBe` Right
+        [ Token (IntegerLiteral 1000) (Span (Position 1 1) (Position 1 9))
+        , Token EndOfFile (Span (Position 1 9) (Position 1 9))
+        ]
+
+  it "rejects 36abc as one malformed literal, E0008 over the whole run" $
+    lexStoat "36abc"
+      `shouldBe` Left Diagnostic
+        { span    = Span (Position 1 1) (Position 1 6)
+        , code    = "E0008"
+        , message = "malformed integer literal"
+        }
+
+  it "keeps a magnitude past i64 unchecked: the parser checks the range after the sign" $
+    kindsOf "99999999999999999999"
+      `shouldBe` Right [IntegerLiteral 99999999999999999999, EndOfFile]
+
+  it "lexes let age = 36 into keyword, name, equals, integer" $
+    kindsOf "let age = 36"
+      `shouldBe` Right [Let, Identifier "age", Equals, IntegerLiteral 36, EndOfFile]
+
+  it "lexes -5 as Minus, then a literal without sign" $
+    kindsOf "-5" `shouldBe` Right [Minus, IntegerLiteral 5, EndOfFile]
+
+  it "lexes every - as Minus, whatever follows, spaces irrelevant" $
+    kindsOf "- 5 -x --5"
+      `shouldBe` Right [Minus, IntegerLiteral 5, Minus, Identifier "x", Minus, Minus, IntegerLiteral 5, EndOfFile]
+
+  it "ends a literal at a minus" $
+    kindsOf "36-5" `shouldBe` Right [IntegerLiteral 36, Minus, IntegerLiteral 5, EndOfFile]
+
 -- | The token kinds only, for tests that ignore positions.
 kindsOf :: String -> Either Diagnostic [TokenKind]
 kindsOf source = map (\token -> token.kind) <$> lexStoat source

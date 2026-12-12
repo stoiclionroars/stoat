@@ -1,10 +1,13 @@
 -- | The Stoat AST, built by the parser (phase 2) and read by the code
--- generator. v0 covers commands (@#name@, @:name@) only.
+-- generator. v0 covers commands (@#name@, @:name@) and @let@.
 module Stoat.Syntax
   ( Program (..)
   , Statement (..)
   , StatementKind (..)
   , CommandCall (..)
+  , LetBinding (..)
+  , Identifier (..)
+  , Literal (..)
   , SigilKind (..)
   , sigil
   , Argument (..)
@@ -25,9 +28,33 @@ data Statement = Statement
   }
   deriving (Eq, Show)
 
--- | What a statement does. v0 has commands only; M2 adds @let@ and @var@.
+-- | What a statement does. v0: commands and @let@.
 data StatementKind
   = Command CommandCall  -- ^ @#name args@ or @:name args@
+  | Let LetBinding       -- ^ @let name = literal@
+  deriving (Eq, Show)
+
+-- | A @let@: gives a name to a value that never changes. v0: the value is a
+-- literal, and the name's type is the literal's type (str or i64).
+data LetBinding = LetBinding
+  { name  :: Identifier  -- ^ the name being defined
+  , value :: Literal     -- ^ its value
+  }
+  deriving (Eq, Show)
+
+-- | An identifier as written in the source, with its position, so that
+-- errors about it (E0010 undefined, E0011 already defined) point at it.
+-- The AST form of the lexer's identifier token.
+data Identifier = Identifier
+  { text :: String  -- ^ the identifier itself: @"age"@
+  , span :: Span    -- ^ where it is written
+  }
+  deriving (Eq, Show)
+
+-- | A literal value. v0: strings and i64 integers.
+data Literal
+  = StringLiteral String    -- ^ the text between the quotes, verbatim (C escapes kept)
+  | IntegerLiteral Integer  -- ^ the value, already checked to be in i64 range
   deriving (Eq, Show)
 
 -- | One use of a command in the source: which sigil, which name, which
@@ -56,7 +83,7 @@ sigil sigilKind = case sigilKind of
 
 -- | One argument of a command, as written after the command name. Which
 -- kinds a command accepts comes from its row in the table (Stoat.Commands).
--- v0 has strings only; M2 adds identifiers and expressions.
 data Argument
-  = StringArgument String  -- ^ the text between the quotes, verbatim (C escapes kept)
+  = StringArgument String          -- ^ the text between the quotes, verbatim (C escapes kept)
+  | IdentifierArgument Identifier  -- ^ a name defined by an earlier @let@
   deriving (Eq, Show)

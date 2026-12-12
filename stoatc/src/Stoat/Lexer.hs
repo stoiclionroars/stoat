@@ -7,14 +7,20 @@ module Stoat.Lexer
 
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
 import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..))
+import Stoat.IntegerLiteral (magnitudeOf)
 import Stoat.Syntax (SigilKind (..), sigil)
 
--- | What kind of token the lexer found. Keywords are not known here:
--- a future @let@ arrives as @Identifier "let"@ and the parser recognises it.
+-- | What kind of token the lexer found. The only keyword is @let@ (v0);
+-- every other word is an 'Identifier'.
 data TokenKind
   = Identifier String     -- ^ a name: a letter or @_@, then letters, digits or @_@
   | CommandName SigilKind String  -- ^ a sigil (@#@ or @:@) directly followed by a name
   | StringLiteral String  -- ^ the text between the double quotes, verbatim (C escapes kept)
+  | IntegerLiteral Integer  -- ^ the magnitude of a literal (no sign); range checked by the parser
+  | Let                   -- ^ the keyword @let@
+  | Equals                -- ^ @=@
+  | Comma                 -- ^ @,@
+  | Minus                 -- ^ @-@, always an operator; the parser folds it into a following literal
   | Newline               -- ^ ends a statement (S017)
   | EndOfFile             -- ^ end of the input; always the last token
   deriving (Eq, Show)
@@ -28,7 +34,8 @@ data Token = Token
 
 -- | Splits a whole @.stoat@ source into tokens; the list always ends with
 -- 'EndOfFile'. Stops at the first error (v0): E0001 for a character that
--- starts no token, E0002 for an unterminated string.
+-- starts no token, E0002 for an unterminated string, E0008 for a malformed
+-- integer literal.
 lexStoat :: String -> Either Diagnostic [Token]
 lexStoat source = lexFrom (Position { line = 1, column = 1 }) source
 
@@ -46,6 +53,12 @@ lexFrom position input = case input of
         Right (token, after, remaining) -> continueWith token after remaining
     | c == sigil CTemplate      -> command CTemplate
     | c == sigil StoatPrimitive -> command StoatPrimitive
+    | isDigit c -> case lexNumber position input of
+        Left diagnostic -> Left diagnostic
+        Right (token, after, remaining) -> continueWith token after remaining
+    | c == '=' -> single Equals
+    | c == ',' -> single Comma
+    | c == '-' -> single Minus
     | isIdentifierStart c ->
         let (token, after, remaining) = lexIdentifier position input
         in continueWith token after remaining
@@ -60,16 +73,45 @@ lexFrom position input = case input of
     command sigilKind = case lexCommandName sigilKind position input of
       Left diagnostic -> Left diagnostic
       Right (token, after, remaining) -> continueWith token after remaining
+    -- a one-character token, then the tokens of the rest of the input
+    single tokenKind =
+      let after = advance 1 position
+          token = Token { kind = tokenKind, span = Span position after }
+      in continueWith token after (drop 1 input)
 
--- | Reads an identifier at the start of the input. The caller has already
--- checked the first character with 'isIdentifierStart'.
+-- | Reads an identifier, or the keyword @let@, at the start of the input. The
+-- caller has already checked the first character with 'isIdentifierStart'.
 -- Returns the token, the position after it, and the rest of the input.
 lexIdentifier :: Position -> String -> (Token, Position, String)
 lexIdentifier position input = (token, after, rest)
   where
     (name, rest) = span isIdentifierChar input
     after = advance (length name) position
-    token = Token { kind = Identifier name, span = Span position after }
+    token = Token { kind = wordKind name, span = Span position after }
+
+-- | The kind of a whole word: 'Let' for exactly @let@, otherwise an 'Identifier'.
+wordKind :: String -> TokenKind
+wordKind word = case word of
+  "let" -> Let
+  _     -> Identifier word
+
+-- | Reads an integer literal at the start of the input. The caller has already
+-- checked that the first character is a digit. Takes the whole run of letters,
+-- digits and @_@, so @36abc@ is one bad literal, not @36@ then @abc@; a @-@
+-- ends the run. Returns the token, the position after it and the rest of the
+-- input. Fails with E0008, over the whole run, if it is not a literal.
+lexNumber :: Position -> String -> Either Diagnostic (Token, Position, String)
+lexNumber position input = case magnitudeOf text of
+  Right magnitude -> Right (Token { kind = IntegerLiteral magnitude, span = whole }, after, rest)
+  Left _ -> Left Diagnostic
+    { span    = whole
+    , code    = "E0008"
+    , message = "malformed integer literal"
+    }
+  where
+    (text, rest) = span isIdentifierChar input
+    after = advance (length text) position
+    whole = Span position after
 
 -- | Reads a command name at the start of the input: the sigil of @sigilKind@,
 -- then directly a name, with the same rules as an identifier. The caller has

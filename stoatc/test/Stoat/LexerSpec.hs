@@ -7,24 +7,22 @@ import Test.Hspec (Spec, it, shouldBe)
 
 import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..))
 import Stoat.Lexer (Token (..), TokenKind (..), lexStoat)
+import Stoat.Syntax (SigilKind (..))
 
 -- | All Lexer tests.
 spec :: Spec
 spec = do
-  it "lexes a print statement into name, string, end of file" $
-    kindsOf "print \"Hi\"" `shouldBe` Right [Identifier "print", StringLiteral "Hi", EndOfFile]
-
-  -- Stoat text: print "a\nb \"q\" \\"
+  -- Stoat text: #print "a\nb \"q\" \\"
   it "keeps C escapes verbatim in strings" $
-    kindsOf "print \"a\\nb \\\"q\\\" \\\\\""
-      `shouldBe` Right [Identifier "print", StringLiteral "a\\nb \\\"q\\\" \\\\", EndOfFile]
+    kindsOf "#print \"a\\nb \\\"q\\\" \\\\\""
+      `shouldBe` Right [CommandName CTemplate "print", StringLiteral "a\\nb \\\"q\\\" \\\\", EndOfFile]
 
   it "puts Newline on its own line and starts the next line at column 1" $
-    startsOf "print \"a\"\nprint \"b\""
-      `shouldBe` Right [(1, 1), (1, 7), (1, 10), (2, 1), (2, 7), (2, 10)]
+    startsOf "#print \"a\"\n#print \"b\""
+      `shouldBe` Right [(1, 1), (1, 8), (1, 11), (2, 1), (2, 8), (2, 11)]
 
   it "skips spaces and tabs, a tab counting as one column" $
-    startsOf "  print\t\"Hi\"" `shouldBe` Right [(1, 3), (1, 9), (1, 13)]
+    startsOf "  #print\t\"Hi\"" `shouldBe` Right [(1, 3), (1, 10), (1, 14)]
 
   it "lexes an empty file to end of file only" $
     kindsOf "" `shouldBe` Right [EndOfFile]
@@ -33,23 +31,66 @@ spec = do
     failureOf "?" `shouldBe` Just ("E0001", 1, 1)
 
   it "rejects an alien character inside a good line at its column" $
-    failureOf "print ?\"Hi\"" `shouldBe` Just ("E0001", 1, 7)
+    failureOf "#print ?\"Hi\"" `shouldBe` Just ("E0001", 1, 8)
 
   it "accepts any character inside a string, UTF-8 included" $
-    kindsOf "print \"a?b ìè ✓\""
-      `shouldBe` Right [Identifier "print", StringLiteral "a?b ìè ✓", EndOfFile]
+    kindsOf "#print \"a?b ìè ✓\""
+      `shouldBe` Right [CommandName CTemplate "print", StringLiteral "a?b ìè ✓", EndOfFile]
 
   it "rejects a non-ASCII letter in a name (ASCII names in v0)" $
     failureOf "prìnt" `shouldBe` Just ("E0001", 1, 3)
 
   it "rejects a string unterminated at end of file with E0002 at the opening quote" $
-    failureOf "print \"Hi" `shouldBe` Just ("E0002", 1, 7)
+    failureOf "#print \"Hi" `shouldBe` Just ("E0002", 1, 8)
 
   it "rejects a string cut by a line break with E0002 at the opening quote" $
-    failureOf "print \"Hi\n\"" `shouldBe` Just ("E0002", 1, 7)
+    failureOf "#print \"Hi\n\"" `shouldBe` Just ("E0002", 1, 8)
 
   it "rejects CRLF line ends with E0001 on the carriage return (v0 limit)" $
-    failureOf "print \"Hi\"\r\n" `shouldBe` Just ("E0001", 1, 11)
+    failureOf "#print \"Hi\"\r\n" `shouldBe` Just ("E0001", 1, 12)
+
+  -- 01.008: command names (#name, :name)
+  it "lexes #print into one command-name token spanning sigil and name" $
+    lexStoat "#print"
+      `shouldBe` Right
+        [ Token (CommandName CTemplate "print") (Span (Position 1 1) (Position 1 7))
+        , Token EndOfFile (Span (Position 1 7) (Position 1 7))
+        ]
+
+  it "lexes :toInt as a Stoat-primitive command name" $
+    kindsOf ":toInt" `shouldBe` Right [CommandName StoatPrimitive "toInt", EndOfFile]
+
+  it "lexes a command statement into command name, string, end of file" $
+    kindsOf "#print \"x\"" `shouldBe` Right [CommandName CTemplate "print", StringLiteral "x", EndOfFile]
+
+  it "needs no space between a command name and its string" $
+    kindsOf "#print\"x\"" `shouldBe` Right [CommandName CTemplate "print", StringLiteral "x", EndOfFile]
+
+  it "allows digits and underscores in a command name, like identifiers" $
+    kindsOf "#a_1" `shouldBe` Right [CommandName CTemplate "a_1", EndOfFile]
+
+  it "rejects a sigil at end of file with E0006 on the sigil" $
+    failureOf "#" `shouldBe` Just ("E0006", 1, 1)
+
+  it "rejects a sigil at end of line with E0006 on the sigil" $
+    failureOf "#\n" `shouldBe` Just ("E0006", 1, 1)
+
+  it "rejects a space between sigil and name with E0006" $
+    failureOf "# print" `shouldBe` Just ("E0006", 1, 1)
+
+  it "rejects a digit right after the sigil with E0006" $
+    failureOf "#1" `shouldBe` Just ("E0006", 1, 1)
+
+  it "rejects a colon with a space after it with E0006 at its column" $
+    failureOf "#print : x" `shouldBe` Just ("E0006", 1, 8)
+
+  it "names the sigil in the E0006 message and spans only the sigil" $
+    lexStoat ":"
+      `shouldBe` Left Diagnostic
+        { span    = Span (Position 1 1) (Position 1 2)
+        , code    = "E0006"
+        , message = "expected a name after ':'"
+        }
 
 -- | The token kinds only, for tests that ignore positions.
 kindsOf :: String -> Either Diagnostic [TokenKind]

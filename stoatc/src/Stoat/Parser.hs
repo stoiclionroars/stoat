@@ -3,18 +3,21 @@
 --
 -- > program   = { NEWLINE | statement end } EOF
 -- > end       = NEWLINE | (nothing, directly before EOF)
--- > statement = "print" STRING
+-- > statement = COMMAND_NAME arguments
+-- > arguments = as the command's row says (Stoat.Commands); v0: STRING only
 module Stoat.Parser
   ( parseProgram
   ) where
 
-import Stoat.Diagnostic (Diagnostic (..), Span (..), ice)
+import Stoat.Commands (ArgumentKind (..), Command (arguments), lookupCommand)
+import Stoat.Diagnostic (Diagnostic (..), Position, Span (..), ice)
 import Stoat.Lexer (Token (..), TokenKind (..))
-import Stoat.Syntax (Program (..), Statement (..), StatementKind (..))
+import Stoat.Syntax (Argument (..), CommandCall (..), Program (..), SigilKind (..), Statement (..),
+                     StatementKind (..), sigil)
 
 -- | Parses a whole token list, as produced by @lexStoat@, into a program.
 -- Blank lines are allowed; every statement must end its line. Stops at
--- the first error (v0): E0003 or E0004 from a statement, E0005 if more
+-- the first error (v0): E0003, E0004 or E0007 from a statement, E0005 if more
 -- tokens follow a statement on its line.
 parseProgram :: [Token] -> Either Diagnostic Program
 parseProgram tokens = parseStatements [] tokens
@@ -31,22 +34,50 @@ parseStatements parsed tokens = case tokens of
 
 -- | Parses one statement at the start of the token list. The caller has
 -- already skipped blank lines. Returns the statement and the tokens after it.
--- Fails with E0003 if no statement starts here, or with E0004 from @parsePrint@.
+-- Fails with E0003 if no statement starts here, or with E0004 or E0007 from
+-- @parseCommand@.
 parseStatement :: [Token] -> Either Diagnostic (Statement, [Token])
 parseStatement tokens = case tokens of
-  Token { kind = Identifier "print", span = printSpan } : rest -> parsePrint printSpan rest
+  Token { kind = CommandName sigilKind name, span = nameSpan } : rest ->
+    parseCommand nameSpan sigilKind name rest
   token : _ -> Left (expected "E0003" "a statement" token)
   [] -> ice "parseStatement: token list without EndOfFile"
 
--- | Parses the rest of a @print@ statement. The caller has already consumed
--- the @print@ token, whose span is @printSpan@; a string must follow.
--- Returns the statement and the tokens after it. Fails with E0004.
-parsePrint :: Span -> [Token] -> Either Diagnostic (Statement, [Token])
-parsePrint printSpan tokens = case tokens of
-  Token { kind = StringLiteral format, span = stringSpan } : rest ->
-    Right (Statement { kind = Print format, span = Span printSpan.start stringSpan.end }, rest)
-  token : _ -> Left (expected "E0004" "a string after 'print'" token)
-  [] -> ice "parsePrint: token list without EndOfFile"
+-- | Parses a command statement. The caller has already consumed the name
+-- token and passes its parts. Looks the command up (E0007 at the name if
+-- unknown), then reads exactly the arguments its row asks for (E0004).
+parseCommand :: Span -> SigilKind -> String -> [Token] -> Either Diagnostic (Statement, [Token])
+parseCommand nameSpan sigilKind name tokens = case lookupCommand sigilKind name of
+  Nothing -> Left Diagnostic
+    { span    = nameSpan
+    , code    = "E0007"
+    , message = "unknown " ++ kindName sigilKind ++ " '" ++ written ++ "'"
+    }
+  Just command -> do
+    (arguments, end, rest) <- parseArguments written nameSpan.end command.arguments tokens
+    let call = CommandCall { sigilKind = sigilKind, name = name, arguments = arguments }
+    Right (Statement { kind = Command call, span = Span nameSpan.start end }, rest)
+  where
+    written = sigil sigilKind : name  -- as in the source: "#print"
+
+-- | Reads one argument per kind, in order. @written@ names the command in
+-- messages; @end@ is where the statement ends so far. Returns the arguments,
+-- the end of the last one (@end@ if there are none) and the tokens after them.
+parseArguments :: String -> Position -> [ArgumentKind] -> [Token]
+               -> Either Diagnostic ([Argument], Position, [Token])
+parseArguments written end kinds tokens = case (kinds, tokens) of
+  ([], _) -> Right ([], end, tokens)
+  (StringKind : moreKinds, Token { kind = StringLiteral text, span = stringSpan } : rest) -> do
+    (more, lastEnd, remaining) <- parseArguments written stringSpan.end moreKinds rest
+    Right (StringArgument text : more, lastEnd, remaining)
+  (StringKind : _, token : _) -> Left (expected "E0004" ("a string after '" ++ written ++ "'") token)
+  (_ : _, []) -> ice "parseArguments: token list without EndOfFile"
+
+-- | The sigil kind as named in messages.
+kindName :: SigilKind -> String
+kindName sigilKind = case sigilKind of
+  CTemplate      -> "C template"
+  StoatPrimitive -> "Stoat primitive"
 
 -- | Checks that a statement ends its line: consumes the 'Newline' after it,
 -- or leaves 'EndOfFile' in place for the loop to see. Fails with E0005.
@@ -69,6 +100,7 @@ expected errorCode what token = Diagnostic
 describe :: TokenKind -> String
 describe tokenKind = case tokenKind of
   Identifier name -> "'" ++ name ++ "'"
+  CommandName sigilKind name -> "'" ++ [sigil sigilKind] ++ name ++ "'"
   StringLiteral _ -> "a string"
   Newline         -> "end of line"
   EndOfFile       -> "end of file"

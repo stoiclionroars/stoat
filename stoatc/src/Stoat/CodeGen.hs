@@ -1,4 +1,4 @@
--- | Code generator, phase 3 of the M1 pipeline: lowers the Stoat AST
+-- | Code generator, phase 3 of the pipeline: lowers the Stoat AST
 -- ("Stoat.Syntax") to the C AST ("Stoat.CAST"), which "Stoat.CPrint" turns
 -- into text. Pure and total: every program that parsed has a C translation.
 -- No checker phase yet (M2 adds one before this).
@@ -6,35 +6,39 @@ module Stoat.CodeGen
   ( genProgram
   ) where
 
+import Data.List (nub)
 import qualified Stoat.CAST as C
-import Stoat.Diagnostic (Position (..), Span (..))
+import Stoat.Commands (Command (headers, lower), lookupCommand)
+import Stoat.Diagnostic (Position (..), Span (..), ice)
 import qualified Stoat.Syntax as S
 
 -- | Lowers one Stoat statement to one C statement, tagged with the line where
--- the statement starts, for @#line@ (P7). A @print@ becomes a @printf@ call:
--- the user's format, then a separate @"\\n"@ literal that C joins to it
--- (decisions S018), so every print ends its own line.
+-- the statement starts, for @#line@ (P7). A command's C comes from its row's
+-- template (Stoat.Commands).
 genStatement :: S.Statement -> C.CStatement
 genStatement statement = C.CStatement
   { sourceLine = statement.span.start.line
   , expression = case statement.kind of
-      S.Print format -> C.Call "printf" [C.StringLiteral [format, "\\n"]]
+      S.Command call -> (rowFor call).lower call.arguments
   }
 
 -- | Lowers a whole program to a C file. Cannot fail: bad programs were already
--- rejected by the parser (and, from M2, by the checker). Headers in a fixed
--- order: @stdio.h@ only if some statement needs it, then @stdlib.h@ always,
--- for the @return EXIT_SUCCESS;@ that the printer writes.
+-- rejected by the parser. Headers: those of the commands used, each once, in
+-- order of first use, then @stdlib.h@ for the @return EXIT_SUCCESS;@ that the
+-- printer writes.
 genProgram :: S.Program -> C.CFile
 genProgram program = C.CFile
-  { includes = stdioHeader ++ ["stdlib.h"]
+  { includes = nub (concatMap headersOf program.statements ++ ["stdlib.h"])
   , mainBody = map genStatement program.statements
   }
-  where
-    usesStdio   = any (\statement -> needsStdio statement.kind) program.statements
-    stdioHeader = if usesStdio then ["stdio.h"] else []
 
--- | Whether the C for this kind of statement calls something from @stdio.h@.
-needsStdio :: S.StatementKind -> Bool
-needsStdio kind = case kind of
-  S.Print _ -> True
+-- | The C headers one statement needs.
+headersOf :: S.Statement -> [String]
+headersOf statement = case statement.kind of
+  S.Command call -> (rowFor call).headers
+
+-- | The table row of a call. The parser has already checked that it exists.
+rowFor :: S.CommandCall -> Command
+rowFor call = case lookupCommand call.sigilKind call.name of
+  Just command -> command
+  Nothing      -> ice ("rowFor: unknown command '" ++ call.name ++ "' passed the parser")

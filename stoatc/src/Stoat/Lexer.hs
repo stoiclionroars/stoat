@@ -7,11 +7,13 @@ module Stoat.Lexer
 
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
 import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..))
+import Stoat.Syntax (SigilKind (..), sigil)
 
 -- | What kind of token the lexer found. Keywords are not known here:
--- @print@ arrives as @Identifier "print"@ and the parser recognises it.
+-- a future @let@ arrives as @Identifier "let"@ and the parser recognises it.
 data TokenKind
   = Identifier String     -- ^ a name: a letter or @_@, then letters, digits or @_@
+  | CommandName SigilKind String  -- ^ a sigil (@#@ or @:@) directly followed by a name
   | StringLiteral String  -- ^ the text between the double quotes, verbatim (C escapes kept)
   | Newline               -- ^ ends a statement (S017)
   | EndOfFile             -- ^ end of the input; always the last token
@@ -42,6 +44,8 @@ lexFrom position input = case input of
     | c == '"' -> case lexString position input of
         Left diagnostic -> Left diagnostic
         Right (token, after, remaining) -> continueWith token after remaining
+    | c == sigil CTemplate      -> command CTemplate
+    | c == sigil StoatPrimitive -> command StoatPrimitive
     | isIdentifierStart c ->
         let (token, after, remaining) = lexIdentifier position input
         in continueWith token after remaining
@@ -53,6 +57,9 @@ lexFrom position input = case input of
   where
     -- the token, followed by the tokens of the rest of the input
     continueWith token after remaining = (token :) <$> lexFrom after remaining
+    command sigilKind = case lexCommandName sigilKind position input of
+      Left diagnostic -> Left diagnostic
+      Right (token, after, remaining) -> continueWith token after remaining
 
 -- | Reads an identifier at the start of the input. The caller has already
 -- checked the first character with 'isIdentifierStart'.
@@ -63,6 +70,25 @@ lexIdentifier position input = (token, after, rest)
     (name, rest) = span isIdentifierChar input
     after = advance (length name) position
     token = Token { kind = Identifier name, span = Span position after }
+
+-- | Reads a command name at the start of the input: the sigil of @sigilKind@,
+-- then directly a name, with the same rules as an identifier. The caller has
+-- already checked the sigil. Returns the token, the position after it and the
+-- rest of the input. Fails with E0006, on the sigil, if no name starts right
+-- after it.
+lexCommandName :: SigilKind -> Position -> String -> Either Diagnostic (Token, Position, String)
+lexCommandName sigilKind position input = case afterSigil of
+  c : _ | isIdentifierStart c ->
+    let (name, rest) = span isIdentifierChar afterSigil
+        after        = advance (1 + length name) position
+    in Right (Token { kind = CommandName sigilKind name, span = Span position after }, after, rest)
+  _ -> Left Diagnostic
+    { span    = Span position (advance 1 position)
+    , code    = "E0006"
+    , message = "expected a name after " ++ show (sigil sigilKind)
+    }
+  where
+    afterSigil = drop 1 input
 
 -- | A letter (ASCII only in v0) or @_@: the first character of an identifier.
 isIdentifierStart :: Char -> Bool

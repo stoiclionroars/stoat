@@ -31,6 +31,8 @@ is the IO shell (read the file, write the C, call gcc). The test suite imports t
 
 - **Diagnostic**: source positions and errors as data; every phase returns `Either Diagnostic`, stopping at the
   first error (v0).
+- **Commands**: the table of commands (`#name` C templates, `:name` Stoat primitives): each row gives the
+  argument kinds the Parser checks and the C headers and code CodeGen emits. A new command is one new row.
 - **CAST / CPrint**: our own model of the C we emit, printed with a `#line` directive before each statement,
   so gcc reports problems at `.stoat` lines.
 - **app/Main.hs**: the only impure part: reads the file, runs the phases, writes `file.c` next to the source,

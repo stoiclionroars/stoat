@@ -1,4 +1,4 @@
-print "Escapes:"
+#print "Escapes:"
 
-print "say \"hi\" and \\ backslash"
-print "two\nlines"
+#print "say \"hi\" and \\ backslash"
+#print "two\nlines"

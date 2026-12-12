@@ -12,13 +12,13 @@ import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..))
 spec :: Spec
 spec = do
   it "compiles hello world to the expected C" $
-    compileSource "hello.stoat" "print \"Hello, World!\"\n"
+    compileSource "hello.stoat" "#print \"Hello, World!\"\n"
       `shouldBe` Right helloC
 
   it "returns the first diagnostic and no C for an erroneous source" $
-    compileSource "bad.stoat" "print ?\"Hi\"\n"
+    compileSource "bad.stoat" "#print ?\"Hi\"\n"
       `shouldBe` Left Diagnostic
-        { span    = Span (Position 1 7) (Position 1 8)
+        { span    = Span (Position 1 8) (Position 1 9)
         , code    = "E0001"
         , message = "unexpected character '?'"
         }

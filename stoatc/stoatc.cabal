@@ -5,14 +5,14 @@ license:            Apache-2.0
 build-type:         Simple
 
 common warnings
-    ghc-options: -Wall -Werror=incomplete-patterns
+    ghc-options: -Wall -Werror=incomplete-patterns -Werror=overlapping-patterns
     default-extensions: StrictData, OverloadedRecordDot, DuplicateRecordFields, NoFieldSelectors
 
 library
     import:           warnings
     hs-source-dirs:   src
     exposed-modules:  Stoat.Compile, Stoat.Diagnostic, Stoat.Lexer, Stoat.Syntax, Stoat.Parser,
-                      Stoat.CAST, Stoat.CodeGen, Stoat.CPrint
+                      Stoat.CAST, Stoat.CodeGen, Stoat.CPrint, Stoat.Commands
     build-depends:    base
     default-language: GHC2021
 
@@ -29,6 +29,6 @@ test-suite stoatc-test
     main-is:          Main.hs
     hs-source-dirs:   test
     other-modules:    Stoat.DiagnosticSpec, Stoat.LexerSpec, Stoat.ParserSpec, Stoat.CodeGenSpec,
-                      Stoat.CPrintSpec, Stoat.CompileSpec
+                      Stoat.CPrintSpec, Stoat.CompileSpec, Stoat.CommandsSpec
     build-depends:    base, hspec ^>=2.11, stoatc
     default-language: GHC2021

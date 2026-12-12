@@ -24,7 +24,7 @@ or, while developing, link the latest build (breaks after `cabal clean` or a GHC
 ## Pipeline
 `stoatc file.stoat` runs pure phases, each in its own module under `stoatc/src/Stoat/`:
 
-    source text -> Lexer -> tokens -> Parser -> Stoat AST (Syntax) -> CodeGen -> C AST (CAST) -> CPrint -> C text
+    source text -> Lexer -> tokens -> Parser -> Stoat AST (Syntax) -> Check -> CodeGen -> C AST (CAST) -> CPrint -> C text
 
 The phases form the `stoatc` library (`stoatc/src/`); `Stoat.Compile.compileSource` chains them. `app/Main.hs`
 is the IO shell (read the file, write the C, call gcc). The test suite imports the same library.
@@ -33,10 +33,14 @@ is the IO shell (read the file, write the C, call gcc). The test suite imports t
   first error (v0).
 - **Commands**: the table of commands (`#name` C templates, `:name` Stoat primitives): each row gives the
   argument kinds the Parser checks and the C headers and code CodeGen emits. A new command is one new row.
+- **Check**: every name is defined before use (E0010) and only once (E0011); returns () in v0.
+- **CNames**: Stoat names -> C names (variables: `stoat_main_<name>`), so they never clash with C's own.
 - **CAST / CPrint**: our own model of the C we emit, printed with a `#line` directive before each statement,
-  so gcc reports problems at `.stoat` lines.
+  so gcc reports problems at `.stoat` lines. `#line` maps lines only: gcc's column and caret come from the C
+  line, so they can point at the wrong place in the `.stoat` line.
 - **app/Main.hs**: the only impure part: reads the file, runs the phases, writes `file.c` next to the source,
-  calls `gcc -std=c23 -Wall -Wformat -o file file.c`, and exits with gcc's exit code.
+  calls `gcc -std=c23 -Wall -Wformat -Werror=format -o file file.c` (gcc checks printf formats, stoatc does
+  not), and exits with gcc's exit code.
 
 ## Tests
 Workflow: write the test, see it fail, write the code, see it pass.
@@ -45,7 +49,10 @@ Workflow: write the test, see it fail, write the code, see it pass.
     STOATC="$(cabal list-bin stoatc)" tests/golden/run.sh   # end to end: stoatc, gcc, run the program
 
 Golden cases are in `tests/golden/cases/`: `name.stoat` plus either `name.out` (expected program output)
-or `name.err` (expected stoatc stderr, exit code 1). Without STOATC, run.sh uses `stoatc` from PATH.
+or `name.err` (expected stoatc stderr, exit code 1), or `name.errgrep` (stoatc or gcc fails; each non-empty
+line must appear in stderr as a fixed string; for gcc errors, whose wording changes between gcc versions).
+Without STOATC, run.sh uses `stoatc` from PATH. Run `cabal build stoatc` first: `cabal list-bin` only prints
+the path, it does not build.
 A new spec module goes in `test/Main.hs` and in `other-modules` of `stoatc.cabal` (no hspec-discover).
 
 ## Statistics

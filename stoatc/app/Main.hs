@@ -61,7 +61,9 @@ readSource sourceFile = do
     Left problem -> failWith ("cannot read " ++ sourceFile ++ ": " ++ ioeGetErrorString problem)
 
 -- | Runs gcc on the C file to build the binary, with the flags of decisions
--- S018; gcc's own messages go straight to the terminal. Returns gcc's exit
+-- S018; gcc's own messages go straight to the terminal. @-Werror=format@
+-- turns a printf format that does not match its argument (@%d@ with an i64)
+-- into an error: stoatc does not check formats, gcc does (01.003 HSK-01). Returns gcc's exit
 -- code. Stops with "cannot run gcc" if gcc cannot be started.
 runGcc :: FilePath -> FilePath -> IO ExitCode
 runGcc cFile binaryFile = do
@@ -70,7 +72,7 @@ runGcc cFile binaryFile = do
     Right exitCode -> pure exitCode
     Left problem   -> failWith ("cannot run gcc: " ++ ioeGetErrorString problem)
   where
-    gccArguments = ["-std=c23", "-Wall", "-Wformat", "-o", binaryFile, cFile]
+    gccArguments = ["-std=c23", "-Wall", "-Wformat", "-Werror=format", "-o", binaryFile, cFile]
 
 -- | Stops stoatc with an error that has no source position: prints
 -- "stoatc: error: <message>" to stderr and exits with code 1.

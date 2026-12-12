@@ -7,6 +7,7 @@
 module Stoat.CAST
   ( CFile (..)
   , CStatement (..)
+  , CStatementKind (..)
   , CExpression (..)
   ) where
 
@@ -24,9 +25,21 @@ data CFile = CFile
 -- The printer writes a @#line@ directive before it, so gcc reports errors
 -- and warnings at the @.stoat@ line instead of the @.c@ line (P7).
 data CStatement = CStatement
-  { sourceLine :: Int          -- ^ 1-based line in the @.stoat@ file
-  , expression :: CExpression  -- ^ the expression, printed followed by @;@
+  { sourceLine :: Int             -- ^ 1-based line in the @.stoat@ file
+  , kind       :: CStatementKind  -- ^ what the statement is
   }
+  deriving (Eq, Show)
+
+-- | The forms of C statement the code generator emits (P5).
+data CStatementKind
+  = ExpressionStatement CExpression
+    -- ^ an expression followed by @;@, e.g. a call
+  | Declaration
+      { cType   :: String       -- ^ the full C type, e.g. @"const int64_t"@ or @"const char *const"@
+      , name    :: String       -- ^ the C name, already prefixed (Stoat.CNames)
+      , initial :: CExpression  -- ^ the initial value
+      }
+    -- ^ @type name = initial;@
   deriving (Eq, Show)
 
 -- | A C expression: only the forms the code generator emits (P5).
@@ -37,4 +50,9 @@ data CExpression
     -- ^ adjacent string literals @"a" "b"@, which C joins into one; each
     -- piece is the text between the quotes, already valid C (escapes kept,
     -- never re-escaped by the printer); @[]@ prints as @""@
+  | Name String
+    -- ^ a C name used as a value, printed as it is: @stoat_main_age@, @INT64_MIN@
+  | IntegerLiteral Integer
+    -- ^ a decimal integer, printed with @-@ when negative; never the smallest
+    -- i64 (CodeGen writes @INT64_MIN@, since C has no negative literals)
   deriving (Eq, Show)

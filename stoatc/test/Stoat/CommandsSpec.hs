@@ -12,8 +12,9 @@ import qualified Stoat.Syntax as S
 -- | All Commands tests.
 spec :: Spec
 spec = do
-  it "finds #print: C template, stdio.h, one string argument" $
-    rowOf S.CTemplate "print" `shouldBe` Just (S.CTemplate, "print", ["stdio.h"], [StringKind])
+  it "finds #print: C template, stdio.h, one string, then any number of names" $
+    rowOf S.CTemplate "print"
+      `shouldBe` Just (S.CTemplate, "print", ["stdio.h"], [StringKind], Just IdentifierKind)
 
   it "does not find an unknown C template" $
     rowOf S.CTemplate "foo" `shouldBe` Nothing
@@ -28,15 +29,21 @@ spec = do
     rowOf S.CTemplate "Print" `shouldBe` Nothing
 
   it "lowers #print \"Hi\" to printf with the format and a separate newline" $
-    lowerWith S.CTemplate "print" [S.StringArgument "Hi"]
+    lowerWith S.CTemplate "print" [C.StringLiteral ["Hi"]]
       `shouldBe` Just (C.Call "printf" [C.StringLiteral ["Hi", "\\n"]])
 
+  it "lowers #print with extra arguments: newline after the format, the rest unchanged" $
+    lowerWith S.CTemplate "print" [C.StringLiteral ["%s"], C.StringLiteral ["x"]]
+      `shouldBe` Just (C.Call "printf" [C.StringLiteral ["%s", "\\n"], C.StringLiteral ["x"]])
+
 -- | The comparable fields of a row, or Nothing if the command is unknown.
-rowOf :: S.SigilKind -> String -> Maybe (S.SigilKind, String, [String], [ArgumentKind])
-rowOf sigilKind name =
-  (\command -> (command.sigilKind, command.name, command.headers, command.arguments))
-    <$> lookupCommand sigilKind name
+rowOf :: S.SigilKind -> String -> Maybe (S.SigilKind, String, [String], [ArgumentKind], Maybe ArgumentKind)
+rowOf sigilKind name = case lookupCommand sigilKind name of
+  Just command -> Just (command.sigilKind, command.name, command.headers, command.arguments, command.rest)
+  Nothing      -> Nothing
 
 -- | The C a row's template gives for these arguments, or Nothing if unknown.
-lowerWith :: S.SigilKind -> String -> [S.Argument] -> Maybe C.CExpression
-lowerWith sigilKind name arguments = (\command -> command.lower arguments) <$> lookupCommand sigilKind name
+lowerWith :: S.SigilKind -> String -> [C.CExpression] -> Maybe C.CExpression
+lowerWith sigilKind name arguments = case lookupCommand sigilKind name of
+  Just command -> Just (command.lower arguments)
+  Nothing      -> Nothing

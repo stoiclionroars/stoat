@@ -13,9 +13,10 @@ import Stoat.Diagnostic (ice)
 import qualified Stoat.Syntax as S
 
 -- | What kind of argument a command expects in one position.
--- v0 has strings only; #scan will add a type-name kind.
+-- #scan will add a type-name kind.
 data ArgumentKind
-  = StringKind  -- ^ a string literal
+  = StringKind      -- ^ a string literal
+  | IdentifierKind  -- ^ a name defined by @let@
   deriving (Eq, Show)
 
 -- | One row of the table: a command and how to compile it.
@@ -23,9 +24,11 @@ data Command = Command
   { sigilKind :: S.SigilKind                     -- ^ @#@ or @:@
   , name      :: String                          -- ^ without the sigil
   , headers   :: [String]                        -- ^ C headers its code needs
-  , arguments :: [ArgumentKind]                  -- ^ exactly these, in this order
-  , lower     :: [S.Argument] -> C.CExpression   -- ^ the C template; called only
-                                                 --   with arguments that fit 'arguments'
+  , arguments :: [ArgumentKind]                    -- ^ exactly these first, in this order
+  , rest      :: Maybe ArgumentKind                -- ^ then, if Just, zero or more @, kind@
+  , lower     :: [C.CExpression] -> C.CExpression  -- ^ the C template: arranges the arguments,
+                                                   --   already in C; called only with
+                                                   --   arguments that fit the row
   }
 
 -- | The row for a command, or Nothing if no such command exists. The key is
@@ -42,13 +45,14 @@ printCommand = Command
   , name      = "print"
   , headers   = ["stdio.h"]
   , arguments = [StringKind]
+  , rest      = Just IdentifierKind
   , lower     = lowerPrint
   }
 
--- | The C template of @#print@: the format goes to printf unchanged, followed
--- by a separate @"\\n"@ literal that C joins to it (decisions S018), so every
--- print ends its own line.
-lowerPrint :: [S.Argument] -> C.CExpression
+-- | The C template of @#print@: printf gets the format with a separate
+-- @"\\n"@ literal that C joins to it (decisions S018), so every print ends its
+-- own line; the other arguments follow unchanged.
+lowerPrint :: [C.CExpression] -> C.CExpression
 lowerPrint given = case given of
-  [S.StringArgument format] -> C.Call "printf" [C.StringLiteral [format, "\\n"]]
+  C.StringLiteral format : others -> C.Call "printf" (C.StringLiteral (format ++ ["\\n"]) : others)
   _ -> ice "lowerPrint: arguments the parser should have rejected"

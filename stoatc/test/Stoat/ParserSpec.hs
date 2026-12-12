@@ -9,8 +9,8 @@ import Test.Hspec (Spec, it, shouldBe)
 import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..))
 import Stoat.Lexer (lexStoat)
 import Stoat.Parser (parseProgram)
-import Stoat.Syntax (Argument (..), CommandCall (..), Program (..), SigilKind (..), Statement (..),
-                     StatementKind (..))
+import Stoat.Syntax (Argument (..), CommandCall (..), Identifier (..), LetBinding (..), Literal (..), Program (..),
+                     SigilKind (..), Statement (..), StatementKind (..))
 
 -- | All Parser tests.
 spec :: Spec
@@ -64,20 +64,86 @@ spec = do
   it "stops at the first error: bad line 1 before a good line 2" $
     failureOf "#print x\n#print \"a\"" `shouldBe` Just ("E0004", 1, 8)
 
+  it "parses let with a string or an integer, spanning 'let' to the end of the literal" $ do
+    parseSource "let name = \"Leone\"" `shouldBe` Right (Program [letStatement "name" 5 (StringLiteral "Leone") 19])
+    parseSource "let age = 36"         `shouldBe` Right (Program [letStatement "age" 5 (IntegerLiteral 36) 13])
+
+  it "folds '-' and an integer into one negative literal, spaces or not" $ do
+    parseSource "let x = -5"  `shouldBe` Right (Program [letStatement "x" 5 (IntegerLiteral (-5)) 11])
+    parseSource "let x = - 5" `shouldBe` Right (Program [letStatement "x" 5 (IntegerLiteral (-5)) 12])
+
+  it "accepts both i64 bounds, rejects one past either with E0009 (range checked after the sign)" $ do
+    parseSource "let m = 9223372036854775807"
+      `shouldBe` Right (Program [letStatement "m" 5 (IntegerLiteral 9223372036854775807) 28])
+    parseSource "let m = -9223372036854775808"
+      `shouldBe` Right (Program [letStatement "m" 5 (IntegerLiteral (-9223372036854775808)) 29])
+    failureOf "let m = 9223372036854775808"   `shouldBe` Just ("E0009", 1, 9)   -- at the number
+    failureOf "let m = - 9223372036854775809" `shouldBe` Just ("E0009", 1, 9)   -- at '-', not at the number (col 11)
+    messageOf "let m = 9223372036854775808"   `shouldBe` Just "i64 integer literal out of range"
+
+  it "rejects let without an identifier with E0004, let itself included (hard keyword)" $ do
+    failureOf "let = 1"     `shouldBe` Just ("E0004", 1, 5)
+    failureOf "let let = 1" `shouldBe` Just ("E0004", 1, 5)
+    messageOf "let let = 1" `shouldBe` Just "expected an identifier after 'let', found 'let'"
+
+  it "rejects let without '=' with E0004, naming the identifier" $ do
+    failureOf "let x 1" `shouldBe` Just ("E0004", 1, 7)
+    messageOf "let x 1" `shouldBe` Just "expected '=' after 'x', found an integer"
+
+  it "rejects let without a literal value with E0004, identifiers included (literals only in v0)" $ do
+    failureOf "let x ="   `shouldBe` Just ("E0004", 1, 8)   -- at end of file
+    failureOf "let x = y" `shouldBe` Just ("E0004", 1, 9)
+    messageOf "let x = y" `shouldBe` Just "expected a literal after '=', found 'y'"
+
+  it "rejects '-' not followed by an integer with E0004 at the token after it" $ do
+    failureOf "let x = -"      `shouldBe` Just ("E0004", 1, 10)  -- at end of file
+    failureOf "let x = -\"a\"" `shouldBe` Just ("E0004", 1, 10)
+    failureOf "let x = --5"    `shouldBe` Just ("E0004", 1, 10)  -- the second '-'
+    messageOf "let x = --5"    `shouldBe` Just "expected an integer after '-', found '-'"
+
+  it "rejects extra tokens after a let with E0005" $
+    failureOf "let x = 1 2" `shouldBe` Just ("E0005", 1, 11)
+
+  it "parses #print with extra identifiers after commas, spanning '#' to the last one" $
+    parseSource "#print \"%s %d\", name, age"
+      `shouldBe` Right (Program [Statement (Command (CommandCall CTemplate "print"
+                   [ StringArgument "%s %d"
+                   , IdentifierArgument (Identifier "name" (Span (Position 1 17) (Position 1 21)))
+                   , IdentifierArgument (Identifier "age"  (Span (Position 1 23) (Position 1 26)))
+                   ])) (Span (Position 1 1) (Position 1 26))])
+
+  it "rejects a comma without an identifier after it with E0004, literals included" $ do
+    failureOf "#print \"a\","    `shouldBe` Just ("E0004", 1, 12)  -- at end of file
+    failureOf "#print \"a\", 36" `shouldBe` Just ("E0004", 1, 13)
+    messageOf "#print \"a\", 36" `shouldBe` Just "expected an identifier after ',', found an integer"
+
+  it "rejects an identifier without the comma before it with E0005" $
+    failureOf "#print \"a\" name" `shouldBe` Just ("E0005", 1, 12)
+
 -- | Lexes and parses a source; the first diagnostic of either phase.
 parseSource :: String -> Either Diagnostic Program
 parseSource source = lexStoat source >>= parseProgram
 
--- | Every command call with its start line, for tests that ignore columns.
+-- | Every command call with its start line, for tests that ignore columns;
+-- other statements (let) are skipped.
 callsOf :: String -> Either Diagnostic [(CommandCall, Int)]
-callsOf source = map callAndLine . (\program -> program.statements) <$> parseSource source
+callsOf source = concatMap callAndLine . (\program -> program.statements) <$> parseSource source
   where
     callAndLine statement = case statement.kind of
-      Command call -> (call, statement.span.start.line)
+      Command call -> [(call, statement.span.start.line)]  -- a command: keep it
+      Let _        -> []                                   -- a let: nothing
 
 -- | The call #print "text".
 printCall :: String -> CommandCall
 printCall text = CommandCall CTemplate "print" [StringArgument text]
+
+-- | A let statement on line 1, starting at column 1: the identifier starts
+-- at @nameColumn@, the statement ends (one past its last character) at @endColumn@.
+letStatement :: String -> Int -> Literal -> Int -> Statement
+letStatement name nameColumn literal endColumn =
+  Statement (Let (LetBinding (Identifier name nameSpan) literal)) (Span (Position 1 1) (Position 1 endColumn))
+  where
+    nameSpan = Span (Position 1 nameColumn) (Position 1 (nameColumn + length name))
 
 -- | The code and start (line, column) of the error, or Nothing if parsing succeeded.
 failureOf :: String -> Maybe (String, Int, Int)

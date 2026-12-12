@@ -3,7 +3,10 @@
 #
 # Each case in cases/ is name.stoat plus exactly one expectation file:
 #   name.out  stoatc compiles it, gcc builds it, and the program prints exactly this;
-#   name.err  stoatc rejects it with exit code 1 and prints exactly this on stderr.
+#   name.err  stoatc rejects it with exit code 1 and prints exactly this on stderr;
+#   name.errgrep  stoatc or gcc fails (non-zero exit), and every non-empty line of
+#                 this file appears in stderr as a fixed string (for gcc's messages,
+#                 whose exact wording changes between gcc versions).
 # Every case runs in its own temporary directory under its bare name, so the
 # paths in diagnostics and #line directives do not depend on where the repo is.
 #
@@ -34,11 +37,19 @@ run_case() {
     fi
     timeout 10 ./"$name" > actual.out || { echo "  program failed or timed out"; return 1; }
     diff -u "$cases_dir/$name.out" actual.out
-  else
+  elif [[ -f "$cases_dir/$name.err" ]]; then
     "$stoatc" "$name.stoat" 2> actual.err
     local status=$?
     if [[ $status -ne 1 ]]; then echo "  expected exit 1, got $status"; return 1; fi
     diff -u "$cases_dir/$name.err" actual.err
+  else
+    "$stoatc" "$name.stoat" 2> actual.err
+    if [[ $? -eq 0 ]]; then echo "  expected a failure, got exit 0"; return 1; fi
+    local line
+    while IFS= read -r line; do
+      [[ -z "$line" ]] && continue
+      grep -F -q -- "$line" actual.err || { echo "  missing in stderr: $line"; cat actual.err; return 1; }
+    done < "$cases_dir/$name.errgrep"
   fi
 }
 
@@ -54,8 +65,9 @@ for source in "${sources[@]}"; do
   name="$(basename "$source" .stoat)"
   has_out=0; [[ -f "$cases_dir/$name.out" ]] && has_out=1
   has_err=0; [[ -f "$cases_dir/$name.err" ]] && has_err=1
-  if [[ $((has_out + has_err)) -ne 1 ]]; then
-    echo "FAIL $name: needs exactly one of $name.out, $name.err"
+  has_errgrep=0; [[ -f "$cases_dir/$name.errgrep" ]] && has_errgrep=1
+  if [[ $((has_out + has_err + has_errgrep)) -ne 1 ]]; then
+    echo "FAIL $name: needs exactly one of $name.out, $name.err, $name.errgrep"
     failed=$((failed + 1)); continue
   fi
   work="$(mktemp -d)"

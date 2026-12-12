@@ -22,6 +22,18 @@ spec = do
         , code    = "E0001"
         , message = "unexpected character '?'"
         }
+
+  it "runs Check: an undefined name stops the pipeline with E0010" $
+    compileSource "bad.stoat" "#print \"%s\", x\n"
+      `shouldBe` Left Diagnostic
+        { span    = Span (Position 1 14) (Position 1 15)
+        , code    = "E0010"
+        , message = "undefined name 'x'"
+        }
+
+  it "compiles the hello_lion shape: lets, prefixed names, stdint.h first" $
+    compileSource "lion.stoat" "let name = \"Leone\"\nlet age = 36\n#print \"%s %ld\", name, age\n"
+      `shouldBe` Right lionC
   where
     helloC = unlines
       [ "#include <stdio.h>"
@@ -30,6 +42,21 @@ spec = do
       , "int main(void) {"
       , "#line 1 \"hello.stoat\""
       , "    printf(\"Hello, World!\" \"\\n\");"
+      , "    return EXIT_SUCCESS;"
+      , "}"
+      ]
+    lionC = unlines
+      [ "#include <stdint.h>"
+      , "#include <stdio.h>"
+      , "#include <stdlib.h>"
+      , ""
+      , "int main(void) {"
+      , "#line 1 \"lion.stoat\""
+      , "    const char *const stoat_main_name = \"Leone\";"
+      , "#line 2 \"lion.stoat\""
+      , "    const int64_t stoat_main_age = 36;"
+      , "#line 3 \"lion.stoat\""
+      , "    printf(\"%s %ld\" \"\\n\", stoat_main_name, stoat_main_age);"
       , "    return EXIT_SUCCESS;"
       , "}"
       ]

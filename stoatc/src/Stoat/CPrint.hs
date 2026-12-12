@@ -7,7 +7,7 @@ module Stoat.CPrint
   ) where
 
 import Data.List (intercalate)
-import Stoat.CAST (CExpression (..), CFile (..), CStatement (..))
+import Stoat.CAST (CExpression (..), CFile (..), CStatement (..), CStatementKind (..))
 
 -- | Prints a whole C file: one @#include <...>@ per header in list order, a
 -- blank line, then @int main(void)@ with every statement (each preceded by
@@ -28,8 +28,17 @@ printCFile sourceFile cFile = unlines (includeLines ++ [""] ++ mainLines)
 printStatement :: FilePath -> CStatement -> [String]
 printStatement sourceFile statement =
   [ "#line " ++ show statement.sourceLine ++ " " ++ cFileName sourceFile
-  , "    " ++ printExpression statement.expression ++ ";"
+  , "    " ++ printStatementKind statement.kind ++ ";"
   ]
+
+-- | Prints a statement without its final @;@: an expression, or a
+-- declaration as @type name = initial@.
+printStatementKind :: CStatementKind -> String
+printStatementKind kind = case kind of
+  ExpressionStatement expression ->
+    printExpression expression
+  Declaration declaredType declaredName initialValue ->
+    declaredType ++ " " ++ declaredName ++ " = " ++ printExpression initialValue
 
 -- | Writes a file name as a C string literal for @#line@: backslashes and
 -- double quotes are escaped, every other character is kept as it is.
@@ -42,12 +51,15 @@ cFileName path = "\"" ++ concatMap escape path ++ "\""
 
 -- | Prints one C expression. Call arguments are separated by @", "@. String
 -- pieces are printed between double quotes, separated by one space, exactly
--- as given (never re-escaped); no pieces prints @""@.
+-- as given (never re-escaped); no pieces prints @""@. Names are printed as
+-- they are, integers in decimal with @-@ when negative.
 printExpression :: CExpression -> String
 printExpression expression = case expression of
   Call name arguments ->
     name ++ "(" ++ intercalate ", " (map printExpression arguments) ++ ")"
   StringLiteral []     -> quote ""
   StringLiteral pieces -> unwords (map quote pieces)
+  Name text            -> text
+  IntegerLiteral value -> show value
   where
     quote piece = "\"" ++ piece ++ "\""

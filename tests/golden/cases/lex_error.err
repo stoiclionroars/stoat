@@ -1,1 +1,1 @@
-lex_error.stoat:1:7: error[E0001]: unexpected character '?'
+lex_error.stoat:1:8: error[E0001]: unexpected character '?'

@@ -8,6 +8,7 @@ module Main
 import Test.Hspec (describe, hspec)
 
 import qualified Stoat.CodeGenSpec
+import qualified Stoat.CommandsSpec
 import qualified Stoat.CompileSpec
 import qualified Stoat.CPrintSpec
 import qualified Stoat.DiagnosticSpec
@@ -20,6 +21,7 @@ main = hspec $ do
   describe "Stoat.Diagnostic" Stoat.DiagnosticSpec.spec
   describe "Stoat.Lexer"      Stoat.LexerSpec.spec
   describe "Stoat.Parser"     Stoat.ParserSpec.spec
+  describe "Stoat.Commands"   Stoat.CommandsSpec.spec
   describe "Stoat.CodeGen"    Stoat.CodeGenSpec.spec
   describe "Stoat.CPrint"     Stoat.CPrintSpec.spec
   describe "Stoat.Compile"    Stoat.CompileSpec.spec

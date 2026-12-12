@@ -48,6 +48,16 @@ Golden cases are in `tests/golden/cases/`: `name.stoat` plus either `name.out` (
 or `name.err` (expected stoatc stderr, exit code 1). Without STOATC, run.sh uses `stoatc` from PATH.
 A new spec module goes in `test/Main.hs` and in `other-modules` of `stoatc.cabal` (no hspec-discover).
 
+## Statistics
+At the end of each unit and before a commit:
+
+    tools/stats.sh
+
+Prints line counts (cloc: code, comment, blank per language) and unit-test coverage of the stoatc library
+(HPC: expressions, alternatives, guards per module), and the path of the HTML coverage report. Needs `cloc`
+(`sudo apt install cloc`). Read expressions and alternatives: the top-level figure counts derived instances
+and record fields, so it stays low.
+
 ## Haskell extensions
 Enabled for all modules in each `.cabal` file (`default-extensions`). Kept few; each one is explained here.
 - **StrictData**: record fields are evaluated when the value is built, not later. Avoids memory piling up

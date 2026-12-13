@@ -1,0 +1,32 @@
+cabal-version:      3.0
+name:               steer
+version:            0.0.0.0
+license:            Apache-2.0
+build-type:         Simple
+
+common warnings
+    ghc-options: -Wall -Werror=incomplete-patterns -Werror=overlapping-patterns
+    default-extensions: StrictData, OverloadedRecordDot, DuplicateRecordFields, NoFieldSelectors
+
+library
+    import:           warnings
+    hs-source-dirs:   src
+    exposed-modules:  Steer.CommandLine
+    build-depends:    base, filepath
+    default-language: GHC2021
+
+executable steer
+    import:           warnings
+    main-is:          Main.hs
+    hs-source-dirs:   app
+    build-depends:    base, process, steer
+    default-language: GHC2021
+
+test-suite steer-test
+    import:           warnings
+    type:             exitcode-stdio-1.0
+    main-is:          Main.hs
+    hs-source-dirs:   test
+    other-modules:    Steer.CommandLineSpec
+    build-depends:    base, hspec ^>=2.11, steer
+    default-language: GHC2021

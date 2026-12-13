@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Golden end-to-end tests for stoatc (decisions S018 Tests, pattern P8).
+# Golden end-to-end tests for stoatc and steer run (decisions S018 Tests, pattern P8).
 #
 # Each case in cases/ is name.stoat plus exactly one expectation file:
 #   name.out  stoatc compiles it, gcc builds it, and the program prints exactly this;
+#             then `steer run name.stoat` must print the same, silent on stderr;
 #   name.err  stoatc rejects it with exit code 1 and prints exactly this on stderr;
 #   name.errgrep  stoatc or gcc fails (non-zero exit), and every non-empty line of
 #                 this file appears in stderr as a fixed string (for gcc's messages,
@@ -11,7 +12,7 @@
 # paths in diagnostics and #line directives do not depend on where the repo is.
 #
 # Usage: tests/golden/run.sh                         (stoatc from PATH, the dev symlink)
-#        STOATC=path/to/stoatc tests/golden/run.sh
+#        STOATC=path/to/stoatc STEER=path/to/steer tests/golden/run.sh
 # Exit:  0 all passed, 1 some case failed, 2 setup problem.
 set -u
 shopt -s nullglob
@@ -25,6 +26,14 @@ if ! command -v "$stoatc" > /dev/null; then
   echo "run.sh: cannot find stoatc ($stoatc); see DEVELOPING.md or set STOATC" >&2
   exit 2
 fi
+steer="${STEER:-steer}"
+if [[ "$steer" == */* ]]; then
+  steer="$(realpath "$steer")"
+fi
+if ! command -v "$steer" > /dev/null; then
+  echo "run.sh: cannot find steer ($steer); see DEVELOPING.md or set STEER" >&2
+  exit 2
+fi
 
 # run_case NAME: runs one case in the current (temporary) directory; prints
 # what went wrong and returns non-zero on failure.
@@ -36,7 +45,12 @@ run_case() {
       echo "  stoatc failed:"; cat stoatc.err; return 1
     fi
     timeout 10 ./"$name" > actual.out || { echo "  program failed or timed out"; return 1; }
-    diff -u "$cases_dir/$name.out" actual.out
+    diff -u "$cases_dir/$name.out" actual.out || return 1
+    rm -f "$name" "$name.c"
+    STOATC="$stoatc" timeout 10 "$steer" run "$name.stoat" > steer.out 2> steer.err \
+      || { echo "  steer run failed or timed out:"; cat steer.err; return 1; }
+    diff -u "$cases_dir/$name.out" steer.out || return 1
+    [[ ! -s steer.err ]] || { echo "  steer run not silent on stderr:"; cat steer.err; return 1; }
   elif [[ -f "$cases_dir/$name.err" ]]; then
     "$stoatc" "$name.stoat" 2> actual.err
     local status=$?

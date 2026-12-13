@@ -7,7 +7,7 @@ module Stoat.ParserSpec
 import Test.Hspec (Spec, it, shouldBe)
 
 import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..))
-import Stoat.Lexer (lexStoat)
+import Stoat.Lexer (lexSource)
 import Stoat.Parser (parseProgram)
 import Stoat.Syntax (Argument (..), CommandCall (..), Identifier (..), LetBinding (..), Literal (..), Program (..),
                      SigilKind (..), Statement (..), StatementKind (..))
@@ -122,12 +122,16 @@ spec = do
 
 -- | Lexes and parses a source; the first diagnostic of either phase.
 parseSource :: String -> Either Diagnostic Program
-parseSource source = lexStoat source >>= parseProgram
+parseSource source = do
+  tokens <- lexSource source
+  parseProgram tokens
 
 -- | Every command call with its start line, for tests that ignore columns;
 -- other statements (let) are skipped.
 callsOf :: String -> Either Diagnostic [(CommandCall, Int)]
-callsOf source = concatMap callAndLine . (\program -> program.statements) <$> parseSource source
+callsOf source = do
+  program <- parseSource source
+  Right (concatMap callAndLine program.statements)
   where
     callAndLine statement = case statement.kind of
       Command call -> [(call, statement.span.start.line)]  -- a command: keep it

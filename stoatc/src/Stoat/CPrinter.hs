@@ -1,8 +1,8 @@
 -- | C printer, the last pure phase of the pipeline: turns the C AST
 -- ("Stoat.CAST") into the text of the @.c@ file. It only formats: every
--- decision about what to emit was taken by "Stoat.CodeGen". Every statement
+-- decision about what to emit was taken by "Stoat.CodeGenerator". Every statement
 -- gets a @#line@ directive, so gcc reports errors at Stoat source lines (P7).
-module Stoat.CPrint
+module Stoat.CPrinter
   ( printCFile
   ) where
 
@@ -16,7 +16,7 @@ import Stoat.CAST (CExpression (..), CFile (..), CStatement (..), CStatementKind
 printCFile :: FilePath -> CFile -> String
 printCFile sourceFile cFile = unlines (includeLines ++ [""] ++ mainLines)
   where
-    includeLines = map (\header -> "#include <" ++ header ++ ">") cFile.includes
+    includeLines = map (\header -> "#include <" ++ header ++ ">") cFile.headers
     mainLines =
       ["int main(void) {"]
         ++ concatMap (printStatement sourceFile) cFile.mainBody
@@ -27,7 +27,7 @@ printCFile sourceFile cFile = unlines (includeLines ++ [""] ++ mainLines)
 -- statement itself, indented by four spaces and ended by @;@.
 printStatement :: FilePath -> CStatement -> [String]
 printStatement sourceFile statement =
-  [ "#line " ++ show statement.sourceLine ++ " " ++ cFileName sourceFile
+  [ "#line " ++ show statement.sourceLine ++ " " ++ quoteFileName sourceFile
   , "    " ++ printStatementKind statement.kind ++ ";"
   ]
 
@@ -42,8 +42,8 @@ printStatementKind kind = case kind of
 
 -- | Writes a file name as a C string literal for @#line@: backslashes and
 -- double quotes are escaped, every other character is kept as it is.
-cFileName :: FilePath -> String
-cFileName path = "\"" ++ concatMap escape path ++ "\""
+quoteFileName :: FilePath -> String
+quoteFileName path = "\"" ++ concatMap escape path ++ "\""
   where
     escape character
       | character == '\\' || character == '"' = ['\\', character]

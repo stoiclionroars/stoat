@@ -6,7 +6,7 @@ module Stoat.LexerSpec
 import Test.Hspec (Spec, it, shouldBe)
 
 import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..))
-import Stoat.Lexer (Token (..), TokenKind (..), lexStoat)
+import Stoat.Lexer (Token (..), TokenKind (..), lexSource)
 import Stoat.Syntax (SigilKind (..))
 
 -- | All Lexer tests.
@@ -51,7 +51,7 @@ spec = do
 
   -- 01.008: command names (#name, :name)
   it "lexes #print into one command-name token spanning sigil and name" $
-    lexStoat "#print"
+    lexSource "#print"
       `shouldBe` Right
         [ Token (CommandName CTemplate "print") (Span (Position 1 1) (Position 1 7))
         , Token EndOfFile (Span (Position 1 7) (Position 1 7))
@@ -85,7 +85,7 @@ spec = do
     failureOf "#print : x" `shouldBe` Just ("E0006", 1, 8)
 
   it "names the sigil in the E0006 message and spans only the sigil" $
-    lexStoat ":"
+    lexSource ":"
       `shouldBe` Left Diagnostic
         { span    = Span (Position 1 1) (Position 1 2)
         , code    = "E0006"
@@ -103,21 +103,21 @@ spec = do
     kindsOf "= ," `shouldBe` Right [Equals, Comma, EndOfFile]
 
   it "lexes 36 into an integer token spanning its two digits" $
-    lexStoat "36"
+    lexSource "36"
       `shouldBe` Right
         [ Token (IntegerLiteral 36) (Span (Position 1 1) (Position 1 3))
         , Token EndOfFile (Span (Position 1 3) (Position 1 3))
         ]
 
   it "spans the whole literal text, separators and suffix included" $
-    lexStoat "1_000i64"
+    lexSource "1_000i64"
       `shouldBe` Right
         [ Token (IntegerLiteral 1000) (Span (Position 1 1) (Position 1 9))
         , Token EndOfFile (Span (Position 1 9) (Position 1 9))
         ]
 
   it "rejects 36abc as one malformed literal, E0008 over the whole run" $
-    lexStoat "36abc"
+    lexSource "36abc"
       `shouldBe` Left Diagnostic
         { span    = Span (Position 1 1) (Position 1 6)
         , code    = "E0008"
@@ -144,14 +144,18 @@ spec = do
 
 -- | The token kinds only, for tests that ignore positions.
 kindsOf :: String -> Either Diagnostic [TokenKind]
-kindsOf source = map (\token -> token.kind) <$> lexStoat source
+kindsOf source = do
+  tokens <- lexSource source
+  Right (map (\token -> token.kind) tokens)
 
 -- | The start (line, column) of every token, for position tests.
 startsOf :: String -> Either Diagnostic [(Int, Int)]
-startsOf source = map (\token -> (token.span.start.line, token.span.start.column)) <$> lexStoat source
+startsOf source = do
+  tokens <- lexSource source
+  Right (map (\token -> (token.span.start.line, token.span.start.column)) tokens)
 
 -- | The code and start (line, column) of the error, or Nothing if lexing succeeded.
 failureOf :: String -> Maybe (String, Int, Int)
-failureOf source = case lexStoat source of
+failureOf source = case lexSource source of
   Left diagnostic -> Just (diagnostic.code, diagnostic.span.start.line, diagnostic.span.start.column)
   Right _         -> Nothing

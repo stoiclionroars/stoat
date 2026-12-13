@@ -23,7 +23,7 @@ spec = do
         , message = "unexpected character '?'"
         }
 
-  it "runs Check: an undefined name stops the pipeline with E0010" $
+  it "runs Checker: an undefined name stops the pipeline with E0010" $
     compileSource "bad.stoat" "#print \"%s\", x\n"
       `shouldBe` Left Diagnostic
         { span    = Span (Position 1 14) (Position 1 15)

@@ -21,14 +21,14 @@ data ArgumentKind
 
 -- | One row of the table: a command and how to compile it.
 data Command = Command
-  { sigilKind :: S.SigilKind                     -- ^ @#@ or @:@
-  , name      :: String                          -- ^ without the sigil
-  , headers   :: [String]                        -- ^ C headers its code needs
-  , arguments :: [ArgumentKind]                    -- ^ exactly these first, in this order
-  , rest      :: Maybe ArgumentKind                -- ^ then, if Just, zero or more @, kind@
-  , lower     :: [C.CExpression] -> C.CExpression  -- ^ the C template: arranges the arguments,
-                                                   --   already in C; called only with
-                                                   --   arguments that fit the row
+  { sigilKind     :: S.SigilKind                       -- ^ @#@ or @:@
+  , name          :: String                            -- ^ without the sigil
+  , headers       :: [String]                          -- ^ C headers its code needs
+  , argumentKinds :: [ArgumentKind]                    -- ^ exactly these first, in this order
+  , restKind      :: Maybe ArgumentKind                -- ^ then, if Just, zero or more @, kind@
+  , template      :: [C.CExpression] -> C.CExpression  -- ^ the C template: arranges the arguments,
+                                                       --   already in C; called only with
+                                                       --   arguments that fit the row
   }
 
 -- | The row for a command, or Nothing if no such command exists. The key is
@@ -41,18 +41,18 @@ lookupCommand sigilKind name = case (sigilKind, name) of
 -- | @#print "format"@: prints the format with printf, then a newline.
 printCommand :: Command
 printCommand = Command
-  { sigilKind = S.CTemplate
-  , name      = "print"
-  , headers   = ["stdio.h"]
-  , arguments = [StringKind]
-  , rest      = Just IdentifierKind
-  , lower     = lowerPrint
+  { sigilKind     = S.CTemplate
+  , name          = "print"
+  , headers       = ["stdio.h"]
+  , argumentKinds = [StringKind]
+  , restKind      = Just IdentifierKind
+  , template      = printTemplate
   }
 
 -- | The C template of @#print@: printf gets the format with a separate
 -- @"\\n"@ literal that C joins to it (decisions S018), so every print ends its
 -- own line; the other arguments follow unchanged.
-lowerPrint :: [C.CExpression] -> C.CExpression
-lowerPrint given = case given of
+printTemplate :: [C.CExpression] -> C.CExpression
+printTemplate arguments = case arguments of
   C.StringLiteral format : others -> C.Call "printf" (C.StringLiteral (format ++ ["\\n"]) : others)
-  _ -> ice "lowerPrint: arguments the parser should have rejected"
+  _ -> ice "printTemplate: arguments the parser should have rejected"

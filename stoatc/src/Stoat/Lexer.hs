@@ -2,7 +2,7 @@
 module Stoat.Lexer
   ( TokenKind (..)
   , Token (..)
-  , lexStoat
+  , lexSource
   ) where
 
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
@@ -36,8 +36,8 @@ data Token = Token
 -- 'EndOfFile'. Stops at the first error (v0): E0001 for a character that
 -- starts no token, E0002 for an unterminated string, E0008 for a malformed
 -- integer literal.
-lexStoat :: String -> Either Diagnostic [Token]
-lexStoat source = lexFrom (Position { line = 1, column = 1 }) source
+lexSource :: String -> Either Diagnostic [Token]
+lexSource source = lexFrom (Position { line = 1, column = 1 }) source
 
 -- | The loop: all tokens from @position@ to the end of the input.
 lexFrom :: Position -> String -> Either Diagnostic [Token]
@@ -46,35 +46,34 @@ lexFrom position input = case input of
   '\n' : rest ->
     continueWith (Token { kind = Newline, span = Span position (advance 1 position) })
                  (nextLine position) rest
-  c : rest
-    | c == ' ' || c == '\t' -> lexFrom (advance 1 position) rest
-    | c == '"' -> case lexString position input of
-        Left diagnostic -> Left diagnostic
-        Right (token, after, remaining) -> continueWith token after remaining
-    | c == sigil CTemplate      -> command CTemplate
-    | c == sigil StoatPrimitive -> command StoatPrimitive
-    | isDigit c -> case lexNumber position input of
-        Left diagnostic -> Left diagnostic
-        Right (token, after, remaining) -> continueWith token after remaining
-    | c == '=' -> single Equals
-    | c == ',' -> single Comma
-    | c == '-' -> single Minus
-    | isIdentifierStart c ->
+  character : rest
+    | character == ' ' || character == '\t' -> lexFrom (advance 1 position) rest
+    | character == '"'                  -> continueWithResult (lexString position input)
+    | character == sigil CTemplate      -> continueWithResult (lexCommandName CTemplate position input)
+    | character == sigil StoatPrimitive -> continueWithResult (lexCommandName StoatPrimitive position input)
+    | isDigit character                 -> continueWithResult (lexNumber position input)
+    | character == '=' -> singleCharacterToken Equals
+    | character == ',' -> singleCharacterToken Comma
+    | character == '-' -> singleCharacterToken Minus
+    | isIdentifierStart character ->
         let (token, after, remaining) = lexIdentifier position input
         in continueWith token after remaining
     | otherwise -> Left Diagnostic
         { span    = Span position (advance 1 position)
         , code    = "E0001"
-        , message = "unexpected character " ++ show c
+        , message = "unexpected character " ++ show character
         }
   where
     -- the token, followed by the tokens of the rest of the input
-    continueWith token after remaining = (token :) <$> lexFrom after remaining
-    command sigilKind = case lexCommandName sigilKind position input of
-      Left diagnostic -> Left diagnostic
-      Right (token, after, remaining) -> continueWith token after remaining
+    continueWith token after remaining = do
+      tokens <- lexFrom after remaining
+      Right (token : tokens)
+    -- the same, for a reader that can fail: its error stops the loop
+    continueWithResult result = do
+      (token, after, remaining) <- result
+      continueWith token after remaining
     -- a one-character token, then the tokens of the rest of the input
-    single tokenKind =
+    singleCharacterToken tokenKind =
       let after = advance 1 position
           token = Token { kind = tokenKind, span = Span position after }
       in continueWith token after (drop 1 input)
@@ -85,7 +84,7 @@ lexFrom position input = case input of
 lexIdentifier :: Position -> String -> (Token, Position, String)
 lexIdentifier position input = (token, after, rest)
   where
-    (name, rest) = span isIdentifierChar input
+    (name, rest) = span isIdentifierCharacter input
     after = advance (length name) position
     token = Token { kind = wordKind name, span = Span position after }
 
@@ -109,7 +108,7 @@ lexNumber position input = case magnitudeOf text of
     , message = "malformed integer literal"
     }
   where
-    (text, rest) = span isIdentifierChar input
+    (text, rest) = span isIdentifierCharacter input
     after = advance (length text) position
     whole = Span position after
 
@@ -120,8 +119,8 @@ lexNumber position input = case magnitudeOf text of
 -- after it.
 lexCommandName :: SigilKind -> Position -> String -> Either Diagnostic (Token, Position, String)
 lexCommandName sigilKind position input = case afterSigil of
-  c : _ | isIdentifierStart c ->
-    let (name, rest) = span isIdentifierChar afterSigil
+  character : _ | isIdentifierStart character ->
+    let (name, rest) = span isIdentifierCharacter afterSigil
         after        = advance (1 + length name) position
     in Right (Token { kind = CommandName sigilKind name, span = Span position after }, after, rest)
   _ -> Left Diagnostic
@@ -134,11 +133,11 @@ lexCommandName sigilKind position input = case afterSigil of
 
 -- | A letter (ASCII only in v0) or @_@: the first character of an identifier.
 isIdentifierStart :: Char -> Bool
-isIdentifierStart c = isAsciiUpper c || isAsciiLower c || c == '_'
+isIdentifierStart character = isAsciiUpper character || isAsciiLower character || character == '_'
 
 -- | A character allowed after the first one: also digits.
-isIdentifierChar :: Char -> Bool
-isIdentifierChar c = isIdentifierStart c || isDigit c
+isIdentifierCharacter :: Char -> Bool
+isIdentifierCharacter character = isIdentifierStart character || isDigit character
 
 -- | Reads a string literal at the start of the input. The caller has already
 -- checked that the first character is @"@. The body is kept verbatim: C escapes
@@ -153,7 +152,7 @@ lexString start input = scan [] (drop 1 input)
         let body  = reverse reversedBody
             after = advance (length body + 2) start
         in Right (Token { kind = StringLiteral body, span = Span start after }, after, more)
-      c : more | c /= '\n' -> scan (c : reversedBody) more
+      character : more | character /= '\n' -> scan (character : reversedBody) more
       _ -> Left Diagnostic
         { span    = Span start (advance (length reversedBody + 1) start)
         , code    = "E0002"

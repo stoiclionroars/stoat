@@ -1,5 +1,5 @@
 -- | The C AST: the subset of C that the code generator emits (P5), built by
--- "Stoat.CodeGen" and turned into text by "Stoat.CPrint". It holds only what
+-- "Stoat.CodeGenerator" and turned into text by "Stoat.CPrinter". It holds only what
 -- v0 needs; each new Stoat feature adds the C forms it uses, nothing more.
 --
 -- Some constructor names clash with other modules (e.g. 'StringLiteral' in
@@ -13,9 +13,9 @@ module Stoat.CAST
 
 -- | A whole generated C file: the headers to include and the body of @main@.
 -- The printer adds the parts that never change: the @int main(void)@ wrapper
--- and the final @return EXIT_SUCCESS;@ (which needs @stdlib.h@ in 'includes').
+-- and the final @return EXIT_SUCCESS;@ (which needs @stdlib.h@ in 'headers').
 data CFile = CFile
-  { includes :: [String]      -- ^ system headers, e.g. @"stdio.h"@, printed
+  { headers  :: [String]      -- ^ system headers, e.g. @"stdio.h"@, printed
                               --   as @#include <stdio.h>@ in list order
   , mainBody :: [CStatement]  -- ^ the statements of @main@, in source order
   }
@@ -35,9 +35,9 @@ data CStatementKind
   = ExpressionStatement CExpression
     -- ^ an expression followed by @;@, e.g. a call
   | Declaration
-      { cType   :: String       -- ^ the full C type, e.g. @"const int64_t"@ or @"const char *const"@
-      , name    :: String       -- ^ the C name, already prefixed (Stoat.CNames)
-      , initial :: CExpression  -- ^ the initial value
+      { declaredType :: String       -- ^ the full C type, e.g. @"const int64_t"@ or @"const char *const"@
+      , name         :: String       -- ^ the C name, already prefixed (Stoat.CNames)
+      , initial      :: CExpression  -- ^ the initial value
       }
     -- ^ @type name = initial;@
   deriving (Eq, Show)
@@ -54,5 +54,5 @@ data CExpression
     -- ^ a C name used as a value, printed as it is: @stoat_main_age@, @INT64_MIN@
   | IntegerLiteral Integer
     -- ^ a decimal integer, printed with @-@ when negative; never the smallest
-    -- i64 (CodeGen writes @INT64_MIN@, since C has no negative literals)
+    -- i64 (CodeGenerator writes @INT64_MIN@, since C has no negative literals)
   deriving (Eq, Show)

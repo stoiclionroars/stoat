@@ -13,13 +13,13 @@ module Stoat.Parser
   ( parseProgram
   ) where
 
-import Stoat.Commands (ArgumentKind (..), Command (arguments, rest), lookupCommand)
+import Stoat.Commands (ArgumentKind (..), Command (argumentKinds, restKind), lookupCommand)
 import Stoat.Diagnostic (Diagnostic (..), Position, Span (..), ice)
-import Stoat.IntegerLiteral (withinI64)
+import Stoat.IntegerLiteral (checkI64Range)
 import qualified Stoat.Lexer as L
 import qualified Stoat.Syntax as S
 
--- | Parses a whole token list, as produced by @lexStoat@, into a program.
+-- | Parses a whole token list, as produced by @lexSource@, into a program.
 -- Blank lines are allowed; every statement must end its line. Stops at
 -- the first error (v0): E0003, E0004 or E0007 from a statement, E0005 if more
 -- tokens follow a statement on its line.
@@ -33,7 +33,7 @@ parseStatements parsed tokens = case tokens of
   L.Token { kind = L.Newline } : rest -> parseStatements parsed rest
   _ -> do
     (statement, afterStatement) <- parseStatement tokens
-    rest <- endOfStatement afterStatement
+    rest <- parseStatementEnd afterStatement
     parseStatements (statement : parsed) rest
 
 -- | Parses one statement at the start of the token list. The caller has
@@ -45,7 +45,7 @@ parseStatement tokens = case tokens of
   L.Token { kind = L.CommandName sigilKind name, span = nameSpan } : rest ->
     parseCommand nameSpan sigilKind name rest
   L.Token { kind = L.Let, span = letSpan } : rest -> parseLet letSpan rest
-  token : _ -> Left (expected "E0003" "a statement" token)
+  token : _ -> Left (unexpectedToken "E0003" "a statement" token)
   [] -> ice "parseStatement: token list without EndOfFile"
 
 -- | Parses a command statement. The caller has already consumed the name
@@ -57,14 +57,14 @@ parseCommand nameSpan sigilKind name tokens = case lookupCommand sigilKind name 
   Nothing -> Left Diagnostic
     { span    = nameSpan
     , code    = "E0007"
-    , message = "unknown " ++ kindName sigilKind ++ " '" ++ written ++ "'"
+    , message = "unknown " ++ sigilKindName sigilKind ++ " '" ++ writtenName ++ "'"
     }
   Just command -> do
-    (arguments, end, rest) <- parseArguments written nameSpan.end command.arguments command.rest tokens
+    (arguments, end, rest) <- parseArguments writtenName nameSpan.end command.argumentKinds command.restKind tokens
     let call = S.CommandCall { sigilKind = sigilKind, name = name, arguments = arguments }
     Right (S.Statement { kind = S.Command call, span = Span nameSpan.start end }, rest)
   where
-    written = S.sigil sigilKind : name  -- as in the source: "#print"
+    writtenName = S.sigil sigilKind : name  -- as in the source: "#print"
 
 -- | Parses a let statement. The caller has already consumed 'let' and passes
 -- its span. Reads an identifier, '=' and a literal, failing with E0004 at the
@@ -77,35 +77,35 @@ parseLet letSpan tokens = case tokens of
       (value, end, rest) <- parseLiteral afterEquals
       let binding = S.LetBinding { name = S.Identifier { text = text, span = nameSpan }, value = value }
       Right (S.Statement { kind = S.Let binding, span = Span letSpan.start end }, rest)
-    token : _ -> Left (expected "E0004" ("'=' after '" ++ text ++ "'") token)
+    token : _ -> Left (unexpectedToken "E0004" ("'=' after '" ++ text ++ "'") token)
     [] -> ice "parseLet: token list without EndOfFile"
-  token : _ -> Left (expected "E0004" "an identifier after 'let'" token)
+  token : _ -> Left (unexpectedToken "E0004" "an identifier after 'let'" token)
   [] -> ice "parseLet: token list without EndOfFile"
 
 -- | Parses the literal after '=': a string, or an integer with an optional
 -- '-' folded into its value. Returns the literal, its end and the tokens after
 -- it. Fails with E0004 if no literal starts here or '-' is not followed by an
--- integer, with E0009 from @integerLiteral@.
+-- integer, with E0009 from @checkIntegerLiteral@.
 parseLiteral :: [L.Token] -> Either Diagnostic (S.Literal, Position, [L.Token])
 parseLiteral tokens = case tokens of
   L.Token { kind = L.StringLiteral text, span = stringSpan } : rest ->
     Right (S.StringLiteral text, stringSpan.end, rest)
   L.Token { kind = L.IntegerLiteral magnitude, span = numberSpan } : rest -> do
-    literal <- integerLiteral numberSpan magnitude
+    literal <- checkIntegerLiteral numberSpan magnitude
     Right (literal, numberSpan.end, rest)
   L.Token { kind = L.Minus, span = minusSpan } : afterMinus -> case afterMinus of
     L.Token { kind = L.IntegerLiteral magnitude, span = numberSpan } : rest -> do
-      literal <- integerLiteral (Span minusSpan.start numberSpan.end) (negate magnitude)
+      literal <- checkIntegerLiteral (Span minusSpan.start numberSpan.end) (negate magnitude)
       Right (literal, numberSpan.end, rest)
-    token : _ -> Left (expected "E0004" "an integer after '-'" token)
+    token : _ -> Left (unexpectedToken "E0004" "an integer after '-'" token)
     [] -> ice "parseLiteral: token list without EndOfFile"
-  token : _ -> Left (expected "E0004" "a literal after '='" token)
+  token : _ -> Left (unexpectedToken "E0004" "a literal after '='" token)
   [] -> ice "parseLiteral: token list without EndOfFile"
 
 -- | An integer value as a literal, if it fits in i64; E0009 over @literalSpan@
 -- otherwise. The value already carries its sign, so i64 min is accepted.
-integerLiteral :: Span -> Integer -> Either Diagnostic S.Literal
-integerLiteral literalSpan value = case withinI64 value of
+checkIntegerLiteral :: Span -> Integer -> Either Diagnostic S.Literal
+checkIntegerLiteral literalSpan value = case checkI64Range value of
   Right checked -> Right (S.IntegerLiteral checked)
   Left _ -> Left Diagnostic
     { span    = literalSpan
@@ -113,71 +113,71 @@ integerLiteral literalSpan value = case withinI64 value of
     , message = "i64 integer literal out of range"
     }
 
--- | Reads one argument of the given kind. @after@ is what it follows, quoted,
+-- | Reads one argument of the given kind. @previousText@ is the text just before the argument, quoted,
 -- for the E0004 message: "'#print'" for a fixed argument, "','" for a rest one.
 -- Returns the argument, its end and the tokens after it.
 parseArgument :: String -> ArgumentKind -> [L.Token] -> Either Diagnostic (S.Argument, Position, [L.Token])
-parseArgument after argumentKind tokens = case (argumentKind, tokens) of
+parseArgument previousText argumentKind tokens = case (argumentKind, tokens) of
   (StringKind, L.Token { kind = L.StringLiteral text, span = stringSpan } : rest) ->
     Right (S.StringArgument text, stringSpan.end, rest)
-  (StringKind, token : _) -> Left (expected "E0004" ("a string after " ++ after) token)
+  (StringKind, token : _) -> Left (unexpectedToken "E0004" ("a string after " ++ previousText) token)
   (IdentifierKind, L.Token { kind = L.Identifier text, span = nameSpan } : rest) ->
     Right (S.IdentifierArgument (S.Identifier { text = text, span = nameSpan }), nameSpan.end, rest)
-  (IdentifierKind, token : _) -> Left (expected "E0004" ("an identifier after " ++ after) token)
+  (IdentifierKind, token : _) -> Left (unexpectedToken "E0004" ("an identifier after " ++ previousText) token)
   (_, []) -> ice "parseArgument: token list without EndOfFile"
 
 -- | Reads one argument per fixed kind, in order, then the rest arguments if the
--- command has a rest kind. @written@ names the command in messages; @end@ is
+-- command has a rest kind. @writtenName@ names the command in messages; @end@ is
 -- where the statement ends so far. Returns the arguments, the end of the last
 -- one (@end@ if there are none) and the tokens after them.
 parseArguments :: String -> Position -> [ArgumentKind] -> Maybe ArgumentKind -> [L.Token]
                -> Either Diagnostic ([S.Argument], Position, [L.Token])
-parseArguments written end kinds restKind tokens = case kinds of
+parseArguments writtenName end kinds restKind tokens = case kinds of
   [] -> case restKind of
     Nothing           -> Right ([], end, tokens)
-    Just argumentKind -> parseRest argumentKind end tokens
+    Just argumentKind -> parseRestArguments argumentKind end tokens
   argumentKind : moreKinds -> do
-    (argument, argumentEnd, rest) <- parseArgument ("'" ++ written ++ "'") argumentKind tokens
-    (more, lastEnd, remaining) <- parseArguments written argumentEnd moreKinds restKind rest
+    (argument, argumentEnd, rest) <- parseArgument ("'" ++ writtenName ++ "'") argumentKind tokens
+    (more, lastEnd, remaining) <- parseArguments writtenName argumentEnd moreKinds restKind rest
     Right (argument : more, lastEnd, remaining)
 
 -- | Reads zero or more ", argument" of the given kind, until a token that is
 -- not a comma. @end@ is where the statement ends so far. Returns the arguments,
 -- the end of the last one (@end@ if there are none) and the tokens after them.
-parseRest :: ArgumentKind -> Position -> [L.Token] -> Either Diagnostic ([S.Argument], Position, [L.Token])
-parseRest argumentKind end tokens = case tokens of
+parseRestArguments :: ArgumentKind -> Position -> [L.Token] -> Either Diagnostic ([S.Argument], Position, [L.Token])
+parseRestArguments argumentKind end tokens = case tokens of
   L.Token { kind = L.Comma } : afterComma -> do
     (argument, argumentEnd, rest) <- parseArgument "','" argumentKind afterComma
-    (more, lastEnd, remaining) <- parseRest argumentKind argumentEnd rest
+    (more, lastEnd, remaining) <- parseRestArguments argumentKind argumentEnd rest
     Right (argument : more, lastEnd, remaining)
   _ -> Right ([], end, tokens)
 
 -- | The sigil kind as named in messages.
-kindName :: S.SigilKind -> String
-kindName sigilKind = case sigilKind of
+sigilKindName :: S.SigilKind -> String
+sigilKindName sigilKind = case sigilKind of
   S.CTemplate      -> "C template"
   S.StoatPrimitive -> "Stoat primitive"
 
 -- | Checks that a statement ends its line: consumes the 'L.Newline' after it,
 -- or leaves 'L.EndOfFile' in place for the loop to see. Fails with E0005.
-endOfStatement :: [L.Token] -> Either Diagnostic [L.Token]
-endOfStatement tokens = case tokens of
+parseStatementEnd :: [L.Token] -> Either Diagnostic [L.Token]
+parseStatementEnd tokens = case tokens of
   L.Token { kind = L.Newline } : rest -> Right rest
   L.Token { kind = L.EndOfFile } : _  -> Right tokens
-  token : _ -> Left (expected "E0005" "end of line after the statement" token)
-  [] -> ice "endOfStatement: token list without EndOfFile"
+  token : _ -> Left (unexpectedToken "E0005" "end of line after the statement" token)
+  [] -> ice "parseStatementEnd: token list without EndOfFile"
 
 -- | The error "expected <what>, found <token>", located at the token found.
-expected :: String -> String -> L.Token -> Diagnostic
-expected errorCode what token = Diagnostic
+unexpectedToken :: String -> String -> L.Token -> Diagnostic
+unexpectedToken errorCode what token = Diagnostic
   { span    = token.span
   , code    = errorCode
-  , message = "expected " ++ what ++ ", found " ++ describe token.kind
+  , message = "expected " ++ what ++ ", found " ++ describeToken token.kind
   }
 
 -- | A token as named in error messages.
-describe :: L.TokenKind -> String
-describe tokenKind = case tokenKind of
+describeToken :: L.TokenKind -> String
+describeToken tokenKind = case tokenKind of
   L.Identifier name -> "'" ++ name ++ "'"
   L.CommandName sigilKind name -> "'" ++ [S.sigil sigilKind] ++ name ++ "'"
   L.StringLiteral _ -> "a string"

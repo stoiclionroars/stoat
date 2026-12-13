@@ -5,13 +5,13 @@ module Stoat.DiagnosticSpec
 
 import Test.Hspec (Spec, it, shouldBe)
 
-import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..), renderDiagnostic)
+import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..), formatDiagnostic)
 
 -- | All Diagnostic tests.
 spec :: Spec
 spec =
-  it "renders like gcc: file:line:column: error[code]: message" $
-    renderDiagnostic "hello.stoat" diagnostic
+  it "formats like gcc: file:line:column: error[code]: message" $
+    formatDiagnostic "hello.stoat" diagnostic
       `shouldBe` "hello.stoat:1:7: error[E0002]: unterminated string literal"
   where
     diagnostic = Diagnostic

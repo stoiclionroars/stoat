@@ -1,18 +1,18 @@
--- | Specs for "Stoat.Check": names used before definition (E0010) and
+-- | Specs for "Stoat.Checker": names used before definition (E0010) and
 -- names defined twice (E0011). Sources go through the real lexer and
 -- parser first, so the inputs read as Stoat text.
-module Stoat.CheckSpec
+module Stoat.CheckerSpec
   ( spec
   ) where
 
 import Test.Hspec (Spec, it, shouldBe)
 
-import Stoat.Check (checkProgram)
+import Stoat.Checker (checkProgram)
 import Stoat.Diagnostic (Diagnostic (..), Position (..), Span (..))
-import Stoat.Lexer (lexStoat)
+import Stoat.Lexer (lexSource)
 import Stoat.Parser (parseProgram)
 
--- | All Check tests.
+-- | All Checker tests.
 spec :: Spec
 spec = do
   it "accepts an empty program" $
@@ -44,7 +44,7 @@ spec = do
 -- | Lexes, parses and checks a source; the first diagnostic of any phase.
 checkSource :: String -> Either Diagnostic ()
 checkSource source = do
-  tokens <- lexStoat source
+  tokens <- lexSource source
   program <- parseProgram tokens
   checkProgram program
 

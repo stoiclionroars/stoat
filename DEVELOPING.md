@@ -27,7 +27,7 @@ or, while developing, link the latest build (breaks after `cabal clean` or a GHC
 ## Pipeline
 `stoatc file.stoat` runs pure phases, each in its own module under `stoatc/src/Stoat/`:
 
-    source text -> Lexer -> tokens -> Parser -> Stoat AST (Syntax) -> Check -> CodeGen -> C AST (CAST) -> CPrint -> C text
+    source text -> Lexer -> tokens -> Parser -> Stoat AST (Syntax) -> Checker -> CodeGenerator -> C AST (CAST) -> CPrinter -> C text
 
 The phases form the `stoatc` library (`stoatc/src/`); `Stoat.Compile.compileSource` chains them. `app/Main.hs`
 is the IO shell (read the file, write the C, call gcc). The test suite imports the same library.
@@ -35,10 +35,10 @@ is the IO shell (read the file, write the C, call gcc). The test suite imports t
 - **Diagnostic**: source positions and errors as data; every phase returns `Either Diagnostic`, stopping at the
   first error (v0).
 - **Commands**: the table of commands (`#name` C templates, `:name` Stoat primitives): each row gives the
-  argument kinds the Parser checks and the C headers and code CodeGen emits. A new command is one new row.
-- **Check**: every name is defined before use (E0010) and only once (E0011); returns () in v0.
+  argument kinds the Parser checks and the C headers and code CodeGenerator emits. A new command is one new row.
+- **Checker**: every name is defined before use (E0010) and only once (E0011); returns () in v0.
 - **CNames**: Stoat names -> C names (variables: `stoat_main_<name>`), so they never clash with C's own.
-- **CAST / CPrint**: our own model of the C we emit, printed with a `#line` directive before each statement,
+- **CAST / CPrinter**: our own model of the C we emit, printed with a `#line` directive before each statement,
   so gcc reports problems at `.stoat` lines. `#line` maps lines only: gcc's column and caret come from the C
   line, so they can point at the wrong place in the `.stoat` line.
 - **app/Main.hs**: the only impure part: reads the file, runs the phases, writes `file.c` next to the source,
@@ -82,5 +82,5 @@ Enabled for all modules in each `.cabal` file (`default-extensions`). Kept few; 
 Full names; abbreviations only when widely known, always upper case (`AST`, `C`). No prefixes on fields or
 constructors; a clash between modules is solved with a qualified import (`import qualified Stoat.CAST as C`).
 Imports: a module that translates between two vocabularies qualifies both (`import qualified Stoat.Syntax as S`,
-`Stoat.CAST as C` in CodeGen); container libraries are always qualified (`Map.lookup`); elsewhere, explicit
+`Stoat.CAST as C` in CodeGenerator); container libraries are always qualified (`Map.lookup`); elsewhere, explicit
 import lists.

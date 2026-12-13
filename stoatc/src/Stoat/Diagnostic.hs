@@ -4,7 +4,7 @@ module Stoat.Diagnostic
   ( Position (..)
   , Span (..)
   , Diagnostic (..)
-  , renderDiagnostic
+  , formatDiagnostic
   , ice
   ) where
 
@@ -26,7 +26,7 @@ data Span = Span
   deriving (Eq, Show)
 
 -- | An error found in the user's source, as data (P2): the phases return it,
--- only the driver prints it (see 'renderDiagnostic').
+-- only the driver prints it (see 'formatDiagnostic').
 -- v0 has errors only; warnings and fix-its are added when first needed.
 data Diagnostic = Diagnostic
   { span    :: Span    -- ^ the source text the error refers to
@@ -39,8 +39,8 @@ data Diagnostic = Diagnostic
 -- understand gcc output understand ours too:
 --
 -- > hello.stoat:1:7: error[E0002]: unterminated string literal
-renderDiagnostic :: FilePath -> Diagnostic -> String
-renderDiagnostic file diagnostic =
+formatDiagnostic :: FilePath -> Diagnostic -> String
+formatDiagnostic file diagnostic =
   file ++ ":" ++ show position.line ++ ":" ++ show position.column
     ++ ": error[" ++ diagnostic.code ++ "]: " ++ diagnostic.message
   where

@@ -43,7 +43,7 @@ usage = "usage: steer run <file>.stoat"
 -- running anything. Otherwise exits with the program's own exit code.
 compileAndRun :: FilePath -> IO ()
 compileAndRun sourceFile = do
-  stoatc <- stoatcCommand
+  stoatc <- stoatcPath
   compileResult <- runExecutable stoatc [sourceFile]
   case compileResult of
     ExitSuccess -> do
@@ -54,8 +54,8 @@ compileAndRun sourceFile = do
 -- | The stoatc to run: the path in $STOATC if it is set (the golden tests
 -- set it with cabal list-bin), else "stoatc", found on PATH (the dev
 -- symlink). Decisions S018 Tests and S019.
-stoatcCommand :: IO FilePath
-stoatcCommand = do
+stoatcPath :: IO FilePath
+stoatcPath = do
   override <- lookupEnv "STOATC"
   case override of
     Just path -> pure path

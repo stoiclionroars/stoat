@@ -5,20 +5,20 @@ module Stoat.Compile
   ( compileSource
   ) where
 
-import Stoat.Check (checkProgram)
-import Stoat.CodeGen (genProgram)
-import Stoat.CPrint (printCFile)
+import Stoat.Checker (checkProgram)
+import Stoat.CodeGenerator (lowerProgram)
+import Stoat.CPrinter (printCFile)
 import Stoat.Diagnostic (Diagnostic)
-import Stoat.Lexer (lexStoat)
+import Stoat.Lexer (lexSource)
 import Stoat.Parser (parseProgram)
 
--- | The whole pure pipeline, without IO: lexer, parser, Check, code
+-- | The whole pure pipeline, without IO: lexer, parser, Checker, code
 -- generator, C printer. Returns the C text, or the first diagnostic of the
--- lexer, the parser or Check (v0 stops at the first error). @sourceFile@ is
+-- lexer, the parser or Checker (v0 stops at the first error). @sourceFile@ is
 -- only written into the @#line@ directives.
 compileSource :: FilePath -> String -> Either Diagnostic String
 compileSource sourceFile source = do
-  tokens  <- lexStoat source
+  tokens  <- lexSource source
   program <- parseProgram tokens
   checkProgram program
-  pure (printCFile sourceFile (genProgram program))
+  pure (printCFile sourceFile (lowerProgram program))

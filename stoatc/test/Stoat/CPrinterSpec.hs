@@ -1,14 +1,14 @@
--- | Specs for "Stoat.CPrint": C AST to C text.
-module Stoat.CPrintSpec
+-- | Specs for "Stoat.CPrinter": C AST to C text.
+module Stoat.CPrinterSpec
   ( spec
   ) where
 
 import Test.Hspec (Spec, it, shouldBe)
 
 import Stoat.CAST (CExpression (..), CFile (..), CStatement (..), CStatementKind (..))
-import Stoat.CPrint (printCFile)
+import Stoat.CPrinter (printCFile)
 
--- | All CPrint tests.
+-- | All CPrinter tests.
 spec :: Spec
 spec = do
   it "prints hello world as the exact C text" $
@@ -44,7 +44,7 @@ spec = do
       `shouldBe` ["#line 1 \"a.stoat\"", "    f(x, -5);"]
   where
     helloFile = CFile
-      { includes = ["stdio.h", "stdlib.h"]
+      { headers = ["stdio.h", "stdlib.h"]
       , mainBody = [CStatement 1 (ExpressionStatement (Call "printf" [StringLiteral ["Hello, World!", "\\n"]]))]
       }
 

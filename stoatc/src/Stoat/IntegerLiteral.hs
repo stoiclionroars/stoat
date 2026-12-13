@@ -14,7 +14,7 @@ module Stoat.IntegerLiteral
   ( IntegerError (..)
   , parseInteger
   , magnitudeOf
-  , withinI64
+  , checkI64Range
   , minimumI64
   , maximumI64
   ) where
@@ -46,12 +46,12 @@ parseInteger text = do
       magnitude <- magnitudeOf literal
       Right (negate magnitude)                    -- "-5": the literal after '-', negated
     _             -> magnitudeOf text             -- "5": the whole text is the literal
-  withinI64 value
+  checkI64Range value
 
 -- | The value itself if it fits in i64, else OutOfRange. The parser calls it
 -- after applying the sign (E0009).
-withinI64 :: Integer -> Either IntegerError Integer
-withinI64 value
+checkI64Range :: Integer -> Either IntegerError Integer
+checkI64Range value
   | value < minimumI64 || value > maximumI64 = Left OutOfRange
   | otherwise                                = Right value
 

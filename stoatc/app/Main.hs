@@ -19,7 +19,7 @@ import System.IO.Error (ioeGetErrorString)
 import System.Process (rawSystem)
 
 import Stoat.Compile (compileSource)
-import Stoat.Diagnostic (renderDiagnostic)
+import Stoat.Diagnostic (formatDiagnostic)
 
 -- | Entry point: @stoatc <file>.stoat@, run from the project root. Any other
 -- command line prints the usage line to stderr and exits with code 1.
@@ -41,10 +41,10 @@ compileFile sourceFile = do
   source <- readSource sourceFile
   case compileSource sourceFile source of
     Left diagnostic -> do
-      hPutStrLn stderr (renderDiagnostic sourceFile diagnostic)
+      hPutStrLn stderr (formatDiagnostic sourceFile diagnostic)
       exitFailure
-    Right cText -> do
-      writeFile cFile cText
+    Right generatedC -> do
+      writeFile cFile generatedC
       exitCode <- runGcc cFile binaryFile
       exitWith exitCode
   where

@@ -3,7 +3,7 @@
 ## Build
 Requires GHC 9.10 and cabal 3.16 (via ghcup), gcc, libgmp-dev.
 
-    cabal build stoatc
+    cabal build stoatc steer
 
 Documentation (HTML from the Haddock comments; exported names only):
 
@@ -20,6 +20,9 @@ release build into a folder on your PATH:
 or, while developing, link the latest build (breaks after `cabal clean` or a GHC upgrade):
 
     ln -s "$(cabal list-bin stoatc)" ~/.local/bin/stoatc
+    ln -s "$(cabal list-bin steer)" ~/.local/bin/steer
+
+`steer run file.stoat` compiles with stoatc and runs the program (stoatc = $STOATC if set, else from PATH).
 
 ## Pipeline
 `stoatc file.stoat` runs pure phases, each in its own module under `stoatc/src/Stoat/`:
@@ -45,15 +48,16 @@ is the IO shell (read the file, write the C, call gcc). The test suite imports t
 ## Tests
 Workflow: write the test, see it fail, write the code, see it pass.
 
-    cabal test stoatc-test                                  # unit specs: stoatc/test/Stoat/<Module>Spec.hs
-    STOATC="$(cabal list-bin stoatc)" tests/golden/run.sh   # end to end: stoatc, gcc, run the program
+    cabal test stoatc-test steer-test                      # unit specs: <tool>/test/<Module>Spec.hs
+    STOATC="$(cabal list-bin stoatc)" STEER="$(cabal list-bin steer)" tests/golden/run.sh
+                                                            # end to end: stoatc, gcc, the program; .out cases also via steer run
 
 Golden cases are in `tests/golden/cases/`: `name.stoat` plus either `name.out` (expected program output)
 or `name.err` (expected stoatc stderr, exit code 1), or `name.errgrep` (stoatc or gcc fails; each non-empty
 line must appear in stderr as a fixed string; for gcc errors, whose wording changes between gcc versions).
-Without STOATC, run.sh uses `stoatc` from PATH. Run `cabal build stoatc` first: `cabal list-bin` only prints
+Without STOATC/STEER, run.sh uses `stoatc`/`steer` from PATH. Run `cabal build stoatc steer` first: `cabal list-bin` only prints
 the path, it does not build.
-A new spec module goes in `test/Main.hs` and in `other-modules` of `stoatc.cabal` (no hspec-discover).
+A new spec module goes in `test/Main.hs` and in `other-modules` of the tool's `.cabal` file (no hspec-discover).
 
 ## Statistics
 At the end of each unit and before a commit:
